@@ -13,7 +13,7 @@
   h1 { font-size: 1.3rem; margin-bottom: 16px; color: #4CAF50; }
 
   .toolbar {
-    display: flex; gap: 8px; margin-bottom: 14px;
+    display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;
   }
   .toolbar button {
     background: #333; color: #eee; border: 1px solid #555;
@@ -48,6 +48,7 @@
     display: flex; justify-content: space-between;
   }
 
+  /* Режим отдельного окна / PiP */
   body.overlay-mode {
     padding: 8px;
     background: rgba(30, 30, 30, 0.95);
@@ -72,7 +73,7 @@
 <h1>⏱ Mob Timers</h1>
 
 <div class="toolbar">
-  <button id="pip-btn" title="Открыть таблицу в плавающем окне поверх всех окон">📌 Поверх окон</button>
+  <button id="pip-btn" title="Открыть таблицу в отдельном окне поверх всех окон">📌 Поверх окон</button>
   <button id="fullscreen-btn" title="Развернуть на весь экран">⛶ Во весь экран</button>
 </div>
 
@@ -89,11 +90,10 @@ const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
 
 function initApp(doc) {
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
   let timers = [];
   let channel = null;
+  let renderedStructure = false;
 
-  // Формат HH:MM:SS (с секундами)
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(sec));
     const h = Math.floor(sec / 3600);
@@ -114,71 +114,65 @@ function initApp(doc) {
     return Math.max(0, Math.ceil((timer.end_time - now) / 1000));
   }
 
-  function render() {
+  function buildStructure() {
     const container = doc.getElementById("timer-list");
     if (!container) return;
     if (!timers.length) {
       container.innerHTML = "<p style='color:#888'>Нет таймеров. Добавьте через SQL.</p>";
       return;
     }
+    container.innerHTML = timers.map(t => {
+      const remaining = getRemaining(t);
+      let cls = "idle";
+      let text = formatTime(t.duration_sec);
+      if (t.end_time) {
+        if (remaining <= 0) { cls = "ready"; text = "ГОТОВ!"; }
+        else { cls = "running"; text = formatTime(remaining); }
+      }
+      return `
+        <div class="timer-row" data-id="${t.id}">
+          <span class="timer-name">${escapeHtml(t.name)}</span>
+          <span class="timer-time ${cls}">${text}</span>
+          <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
+          <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
+        </div>
+      `;
+    }).join("");
+    renderedStructure = true;
+  }
 
-    // Обновляем только тексты, не пересоздаём кнопки (чтобы клики не сбивались)
+  function updateTimes() {
+    const container = doc.getElementById("timer-list");
+    if (!container) return;
+    if (!renderedStructure) {
+      buildStructure();
+      return;
+    }
     timers.forEach(t => {
       const row = container.querySelector(`.timer-row[data-id="${t.id}"]`);
-      if (row) {
-        const timeEl = row.querySelector(".timer-time");
-        if (!timeEl) return;
-        const remaining = getRemaining(t);
-        if (t.end_time) {
-          if (remaining <= 0) {
-            timeEl.textContent = "ГОТОВ!";
-            timeEl.className = "timer-time ready";
-          } else {
-            timeEl.textContent = formatTime(remaining);
-            timeEl.className = "timer-time running";
-          }
+      if (!row) return;
+      const timeEl = row.querySelector(".timer-time");
+      if (!timeEl) return;
+      const remaining = getRemaining(t);
+      if (t.end_time) {
+        if (remaining <= 0) {
+          timeEl.textContent = "ГОТОВ!";
+          timeEl.className = "timer-time ready";
         } else {
-          timeEl.textContent = formatTime(t.duration_sec);
-          timeEl.className = "timer-time idle";
+          timeEl.textContent = formatTime(remaining);
+          timeEl.className = "timer-time running";
         }
-        return;
+      } else {
+        timeEl.textContent = formatTime(t.duration_sec);
+        timeEl.className = "timer-time idle";
       }
     });
-
-    // Если структура ещё не создана — создаём
-    if (!container.querySelector(".timer-row")) {
-      container.innerHTML = timers.map(t => {
-        const remaining = getRemaining(t);
-        let cls = "idle";
-        let text = formatTime(t.duration_sec);
-
-        if (t.end_time) {
-          if (remaining <= 0) {
-            cls = "ready";
-            text = "ГОТОВ!";
-          } else {
-            cls = "running";
-            text = formatTime(remaining);
-          }
-        }
-
-        return `
-          <div class="timer-row" data-id="${t.id}">
-            <span class="timer-name">${escapeHtml(t.name)}</span>
-            <span class="timer-time ${cls}">${text}</span>
-            <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
-            <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
-          </div>
-        `;
-      }).join("");
-    }
   }
 
   async function startTimer(id) {
     const timer = timers.find(t => t.id === id);
     if (!timer) return;
     const endTime = Date.now() + timer.duration_sec * 1000;
-
     await supabaseClient.from("timers")
       .update({ end_time: endTime, updated_at: new Date().toISOString() })
       .eq("id", id);
@@ -190,31 +184,31 @@ function initApp(doc) {
       .eq("id", id);
   }
 
-  async function loadTimers() {
+  async function loadTimers(forceRebuild = false) {
     const { data, error } = await supabaseClient.from("timers").select("*").order("id");
     if (error) {
       console.error("Ошибка загрузки:", error);
       const container = doc.getElementById("timer-list");
       if (container) {
         container.innerHTML =
-          "<p style='color:#f44336'>Ошибка подключения к Supabase. Проверьте URL и ключ.</p>";
+          "<p style='color:#f44336'>Ошибка подключения к Supabase.</p>";
       }
       return;
     }
     timers = data || [];
-    // Полная перерисовка при загрузке
-    const container = doc.getElementById("timer-list");
-    if (container) container.innerHTML = "";
-    render();
+    renderedStructure = false;
+    if (forceRebuild) {
+      const container = doc.getElementById("timer-list");
+      if (container) container.innerHTML = "";
+    }
+    buildStructure();
   }
 
   function subscribe() {
     channel = supabaseClient.channel("timers-changes-" + Math.random().toString(36).slice(2))
       .on("postgres_changes",
         { event: "*", schema: "public", table: "timers" },
-        () => {
-          loadTimers();
-        }
+        () => { loadTimers(true); }
       )
       .subscribe((status) => {
         const el = doc.getElementById("conn-status");
@@ -238,53 +232,29 @@ function initApp(doc) {
   });
 
   setInterval(() => {
-    render();
+    updateTimes();
     const clock = doc.getElementById("clock");
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers().then(() => subscribe());
+  loadTimers(true).then(() => subscribe());
 }
 
+// Запуск в основном окне
 if (document.getElementById("timer-list")) {
   initApp(document);
 }
 
-document.getElementById("pip-btn").addEventListener("click", async () => {
-  try {
-    if ('documentPictureInPicture' in window) {
-      const pipWindow = await window.documentPictureInPicture.requestWindow({
-        width: 460,
-        height: 380
-      });
-
-      const styles = document.querySelector('style');
-      if (styles) {
-        pipWindow.document.head.appendChild(styles.cloneNode(true));
-      }
-
-      pipWindow.document.body.innerHTML = `
-        <div id="timer-list">Загрузка…</div>
-        <div class="status-bar">
-          <span id="conn-status">Подключение…</span>
-          <span id="clock"></span>
-        </div>
-      `;
-      pipWindow.document.body.classList.add("overlay-mode");
-
-      initApp(pipWindow.document);
-
-      return;
-    }
-
-    window.open(
-      window.location.href + '?overlay=1',
-      'MobTimersOverlay',
-      'width=460,height=380,menubar=no,toolbar=no,location=no,status=no'
-    );
-  } catch (e) {
-    console.error("Ошибка PiP:", e);
-    alert("Не удалось открыть плавающее окно. Попробуйте Chrome или Edge последней версии.");
+// Кнопка «Поверх окон» — всегда открывает полноценное отдельное окно
+document.getElementById("pip-btn").addEventListener("click", () => {
+  const url = window.location.pathname + '?overlay=1';
+  const w = window.open(
+    url,
+    'MobTimersOverlay',
+    'width=460,height=420,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=yes'
+  );
+  if (!w) {
+    alert("Разрешите всплывающие окна для этого сайта, иначе отдельное окно не откроется.");
   }
 });
 
