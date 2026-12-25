@@ -30,7 +30,7 @@
   .timer-name { flex: 1; font-weight: 600; font-size: 1rem; }
   .timer-time {
     font-family: "Consolas", monospace; font-size: 1.4rem;
-    font-weight: bold; min-width: 80px; text-align: center;
+    font-weight: bold; min-width: 100px; text-align: center;
   }
   .timer-time.running { color: #4CAF50; }
   .timer-time.ready { color: #FF5252; }
@@ -62,7 +62,7 @@
     gap: 8px;
   }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
-  body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 60px; }
+  body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
   body.overlay-mode button { padding: 4px 8px; font-size: 0.8rem; }
   body.overlay-mode .status-bar { font-size: 0.7rem; }
 </style>
@@ -87,18 +87,19 @@
 const SUPABASE_URL = "https://oumrkdpxjcbieyzxahdb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
 
-// Функция инициализации приложения в конкретном документе (main или PiP)
-function initApp(doc, isOverlay) {
+function initApp(doc) {
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   let timers = [];
   let channel = null;
 
+  // Формат HH:MM:SS (с секундами)
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(sec));
-    const m = Math.floor(sec / 60);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
     const s = sec % 60;
-    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
   function escapeHtml(s) {
@@ -121,30 +122,56 @@ function initApp(doc, isOverlay) {
       return;
     }
 
-    container.innerHTML = timers.map(t => {
-      const remaining = getRemaining(t);
-      let cls = "idle";
-      let text = formatTime(t.duration_sec);
-
-      if (t.end_time) {
-        if (remaining <= 0) {
-          cls = "ready";
-          text = "ГОТОВ!";
+    // Обновляем только тексты, не пересоздаём кнопки (чтобы клики не сбивались)
+    timers.forEach(t => {
+      const row = container.querySelector(`.timer-row[data-id="${t.id}"]`);
+      if (row) {
+        const timeEl = row.querySelector(".timer-time");
+        if (!timeEl) return;
+        const remaining = getRemaining(t);
+        if (t.end_time) {
+          if (remaining <= 0) {
+            timeEl.textContent = "ГОТОВ!";
+            timeEl.className = "timer-time ready";
+          } else {
+            timeEl.textContent = formatTime(remaining);
+            timeEl.className = "timer-time running";
+          }
         } else {
-          cls = "running";
-          text = formatTime(remaining);
+          timeEl.textContent = formatTime(t.duration_sec);
+          timeEl.className = "timer-time idle";
         }
+        return;
       }
+    });
 
-      return `
-        <div class="timer-row" data-id="${t.id}">
-          <span class="timer-name">${escapeHtml(t.name)}</span>
-          <span class="timer-time ${cls}">${text}</span>
-          <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
-          <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
-        </div>
-      `;
-    }).join("");
+    // Если структура ещё не создана — создаём
+    if (!container.querySelector(".timer-row")) {
+      container.innerHTML = timers.map(t => {
+        const remaining = getRemaining(t);
+        let cls = "idle";
+        let text = formatTime(t.duration_sec);
+
+        if (t.end_time) {
+          if (remaining <= 0) {
+            cls = "ready";
+            text = "ГОТОВ!";
+          } else {
+            cls = "running";
+            text = formatTime(remaining);
+          }
+        }
+
+        return `
+          <div class="timer-row" data-id="${t.id}">
+            <span class="timer-name">${escapeHtml(t.name)}</span>
+            <span class="timer-time ${cls}">${text}</span>
+            <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
+            <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
+          </div>
+        `;
+      }).join("");
+    }
   }
 
   async function startTimer(id) {
@@ -175,6 +202,9 @@ function initApp(doc, isOverlay) {
       return;
     }
     timers = data || [];
+    // Полная перерисовка при загрузке
+    const container = doc.getElementById("timer-list");
+    if (container) container.innerHTML = "";
     render();
   }
 
@@ -199,7 +229,6 @@ function initApp(doc, isOverlay) {
       });
   }
 
-  // Делегирование кликов по кнопкам
   doc.body.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -217,29 +246,24 @@ function initApp(doc, isOverlay) {
   loadTimers().then(() => subscribe());
 }
 
-// ---------- Запуск в основном окне ----------
 if (document.getElementById("timer-list")) {
-  initApp(document, false);
+  initApp(document);
 }
 
-// ---------- Кнопка "Поверх окон" ----------
 document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
     if ('documentPictureInPicture' in window) {
       const pipWindow = await window.documentPictureInPicture.requestWindow({
-        width: 420,
-        height: 360
+        width: 460,
+        height: 380
       });
 
-      // Копируем стили
       const styles = document.querySelector('style');
       if (styles) {
         pipWindow.document.head.appendChild(styles.cloneNode(true));
       }
 
-      // Разметка внутри PiP
       pipWindow.document.body.innerHTML = `
-        <h1 style="display:none">⏱ Mob Timers</h1>
         <div id="timer-list">Загрузка…</div>
         <div class="status-bar">
           <span id="conn-status">Подключение…</span>
@@ -248,8 +272,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
       `;
       pipWindow.document.body.classList.add("overlay-mode");
 
-      // Запускаем полноценное приложение в окне PiP
-      initApp(pipWindow.document, true);
+      initApp(pipWindow.document);
 
       return;
     }
@@ -257,7 +280,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
     window.open(
       window.location.href + '?overlay=1',
       'MobTimersOverlay',
-      'width=420,height=360,menubar=no,toolbar=no,location=no,status=no'
+      'width=460,height=380,menubar=no,toolbar=no,location=no,status=no'
     );
   } catch (e) {
     console.error("Ошибка PiP:", e);
