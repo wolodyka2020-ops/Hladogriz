@@ -50,7 +50,7 @@
 
   body.overlay-mode {
     padding: 8px;
-    background: rgba(30, 30, 30, 0.85);
+    background: rgba(30, 30, 30, 0.95);
   }
   body.overlay-mode .toolbar,
   body.overlay-mode h1 {
@@ -87,111 +87,142 @@
 const SUPABASE_URL = "https://oumrkdpxjcbieyzxahdb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Функция инициализации приложения в конкретном документе (main или PiP)
+function initApp(doc, isOverlay) {
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-let timers = [];
-let channel = null;
+  let timers = [];
+  let channel = null;
 
-function formatTime(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function render() {
-  const container = document.getElementById("timer-list");
-  if (!timers.length) {
-    container.innerHTML = "<p style='color:#888'>Нет таймеров. Добавьте через SQL.</p>";
-    return;
+  function formatTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
-  container.innerHTML = timers.map(t => {
-    const remaining = getRemaining(t);
-    let cls = "idle";
-    let text = formatTime(t.duration_sec);
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[c]));
+  }
 
-    if (t.end_time) {
-      if (remaining <= 0) {
-        cls = "ready";
-        text = "ГОТОВ!";
-      } else {
-        cls = "running";
-        text = formatTime(remaining);
-      }
+  function getRemaining(timer) {
+    if (!timer.end_time) return timer.duration_sec;
+    const now = Date.now();
+    return Math.max(0, Math.ceil((timer.end_time - now) / 1000));
+  }
+
+  function render() {
+    const container = doc.getElementById("timer-list");
+    if (!container) return;
+    if (!timers.length) {
+      container.innerHTML = "<p style='color:#888'>Нет таймеров. Добавьте через SQL.</p>";
+      return;
     }
 
-    return `
-      <div class="timer-row" data-id="${t.id}">
-        <span class="timer-name">${escapeHtml(t.name)}</span>
-        <span class="timer-time ${cls}">${text}</span>
-        <button class="btn-start" onclick="startTimer(${t.id})">▶ Пуск</button>
-        <button class="btn-reset" onclick="resetTimer(${t.id})">⟲ Сброс</button>
-      </div>
-    `;
-  }).join("");
-}
+    container.innerHTML = timers.map(t => {
+      const remaining = getRemaining(t);
+      let cls = "idle";
+      let text = formatTime(t.duration_sec);
 
-function escapeHtml(s) {
-  return s.replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
-}
+      if (t.end_time) {
+        if (remaining <= 0) {
+          cls = "ready";
+          text = "ГОТОВ!";
+        } else {
+          cls = "running";
+          text = formatTime(remaining);
+        }
+      }
 
-function getRemaining(timer) {
-  if (!timer.end_time) return timer.duration_sec;
-  const now = Date.now();
-  return Math.max(0, Math.ceil((timer.end_time - now) / 1000));
-}
-
-async function startTimer(id) {
-  const timer = timers.find(t => t.id === id);
-  if (!timer) return;
-  const endTime = Date.now() + timer.duration_sec * 1000;
-
-  await supabaseClient.from("timers")
-    .update({ end_time: endTime, updated_at: new Date().toISOString() })
-    .eq("id", id);
-}
-
-async function resetTimer(id) {
-  await supabaseClient.from("timers")
-    .update({ end_time: null, updated_at: new Date().toISOString() })
-    .eq("id", id);
-}
-
-async function loadTimers() {
-  const { data, error } = await supabaseClient.from("timers").select("*").order("id");
-  if (error) {
-    console.error("Ошибка загрузки:", error);
-    document.getElementById("timer-list").innerHTML =
-      "<p style='color:#f44336'>Ошибка подключения к Supabase. Проверьте URL и ключ.</p>";
-    return;
+      return `
+        <div class="timer-row" data-id="${t.id}">
+          <span class="timer-name">${escapeHtml(t.name)}</span>
+          <span class="timer-time ${cls}">${text}</span>
+          <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
+          <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
+        </div>
+      `;
+    }).join("");
   }
-  timers = data || [];
-  render();
+
+  async function startTimer(id) {
+    const timer = timers.find(t => t.id === id);
+    if (!timer) return;
+    const endTime = Date.now() + timer.duration_sec * 1000;
+
+    await supabaseClient.from("timers")
+      .update({ end_time: endTime, updated_at: new Date().toISOString() })
+      .eq("id", id);
+  }
+
+  async function resetTimer(id) {
+    await supabaseClient.from("timers")
+      .update({ end_time: null, updated_at: new Date().toISOString() })
+      .eq("id", id);
+  }
+
+  async function loadTimers() {
+    const { data, error } = await supabaseClient.from("timers").select("*").order("id");
+    if (error) {
+      console.error("Ошибка загрузки:", error);
+      const container = doc.getElementById("timer-list");
+      if (container) {
+        container.innerHTML =
+          "<p style='color:#f44336'>Ошибка подключения к Supabase. Проверьте URL и ключ.</p>";
+      }
+      return;
+    }
+    timers = data || [];
+    render();
+  }
+
+  function subscribe() {
+    channel = supabaseClient.channel("timers-changes-" + Math.random().toString(36).slice(2))
+      .on("postgres_changes",
+        { event: "*", schema: "public", table: "timers" },
+        () => {
+          loadTimers();
+        }
+      )
+      .subscribe((status) => {
+        const el = doc.getElementById("conn-status");
+        if (!el) return;
+        if (status === "SUBSCRIBED") {
+          el.textContent = "🟢 Онлайн";
+          el.style.color = "#4CAF50";
+        } else {
+          el.textContent = "🟡 Подключение…";
+          el.style.color = "#FF9800";
+        }
+      });
+  }
+
+  // Делегирование кликов по кнопкам
+  doc.body.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+    const id = Number(btn.dataset.id);
+    if (btn.dataset.action === "start") startTimer(id);
+    if (btn.dataset.action === "reset") resetTimer(id);
+  });
+
+  setInterval(() => {
+    render();
+    const clock = doc.getElementById("clock");
+    if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
+  }, 500);
+
+  loadTimers().then(() => subscribe());
 }
 
-function subscribe() {
-  channel = supabaseClient.channel("timers-changes")
-    .on("postgres_changes",
-      { event: "*", schema: "public", table: "timers" },
-      (payload) => {
-        loadTimers();
-      }
-    )
-    .subscribe((status) => {
-      const el = document.getElementById("conn-status");
-      if (status === "SUBSCRIBED") {
-        el.textContent = "🟢 Онлайн";
-        el.style.color = "#4CAF50";
-      } else {
-        el.textContent = "🟡 Подключение…";
-        el.style.color = "#FF9800";
-      }
-    });
+// ---------- Запуск в основном окне ----------
+if (document.getElementById("timer-list")) {
+  initApp(document, false);
 }
 
+// ---------- Кнопка "Поверх окон" ----------
 document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
     if ('documentPictureInPicture' in window) {
@@ -200,24 +231,25 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
         height: 360
       });
 
+      // Копируем стили
       const styles = document.querySelector('style');
       if (styles) {
         pipWindow.document.head.appendChild(styles.cloneNode(true));
       }
 
-      const container = document.createElement('div');
-      container.innerHTML = document.getElementById('timer-list').innerHTML;
-      pipWindow.document.body.appendChild(container);
-      pipWindow.document.body.classList.add('overlay-mode');
+      // Разметка внутри PiP
+      pipWindow.document.body.innerHTML = `
+        <h1 style="display:none">⏱ Mob Timers</h1>
+        <div id="timer-list">Загрузка…</div>
+        <div class="status-bar">
+          <span id="conn-status">Подключение…</span>
+          <span id="clock"></span>
+        </div>
+      `;
+      pipWindow.document.body.classList.add("overlay-mode");
 
-      pipWindow.addEventListener('pagehide', () => {
-        loadTimers();
-      });
-
-      const observer = new MutationObserver(() => {
-        container.innerHTML = document.getElementById('timer-list').innerHTML;
-      });
-      observer.observe(document.getElementById('timer-list'), { childList: true, subtree: true });
+      // Запускаем полноценное приложение в окне PiP
+      initApp(pipWindow.document, true);
 
       return;
     }
@@ -244,14 +276,6 @@ document.getElementById("fullscreen-btn").addEventListener("click", () => {
 if (new URLSearchParams(window.location.search).get('overlay') === '1') {
   document.body.classList.add('overlay-mode');
 }
-
-setInterval(() => {
-  render();
-  document.getElementById("clock").textContent =
-    new Date().toLocaleTimeString("ru-RU");
-}, 500);
-
-loadTimers().then(() => subscribe());
 </script>
 </body>
 </html>
