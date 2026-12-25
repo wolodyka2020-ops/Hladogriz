@@ -26,7 +26,6 @@
     margin-bottom: 10px;
     border-left: 6px solid #555;
   }
-  /* Цвета по респам */
   .timer-row.resp-top { background: #1f2d1f; border-left-color: #4CAF50; }
   .timer-row.resp-mid { background: #1f2630; border-left-color: #2196F3; }
   .timer-row.resp-val { background: #2d1f2d; border-left-color: #9C27B0; }
@@ -39,6 +38,7 @@
   .timer-time.running { color: #4CAF50; }
   .timer-time.ready { color: #FF5252; }
   .timer-time.idle { color: #888; }
+  .timer-time.warning { color: #FFC107; } /* жёлтый за 30 сек */
   button {
     border: none; border-radius: 6px; padding: 8px 14px;
     font-size: 0.9rem; cursor: pointer; font-weight: 600;
@@ -88,6 +88,40 @@ function initApp(doc) {
   let channel = null;
   let built = false;
 
+  // Для звука и отслеживания "предупреждения"
+  let audioCtx = null;
+  const warned = new Set(); // id таймеров, по которым уже был звук
+
+  function playBeep() {
+    try {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      // Если браузер приостановил контекст, возобновляем
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      const now = audioCtx.currentTime;
+
+      // Двойной короткий сигнал
+      [0, 0.18].forEach((offset) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.16);
+      });
+    } catch (e) {
+      console.error("Звук не сработал:", e);
+    }
+  }
+
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(sec));
     const h = Math.floor(sec / 3600);
@@ -108,7 +142,6 @@ function initApp(doc) {
     return Math.max(0, Math.floor((timer.end_time - now) / 1000));
   }
 
-  // Определяем класс респа по названию
   function getRespClass(name) {
     if (!name) return "";
     const n = name.toLowerCase();
@@ -132,6 +165,7 @@ function initApp(doc) {
       let text = formatTime(t.duration_sec);
       if (t.end_time) {
         if (remaining <= 0) { cls = "ready"; text = "ГОТОВ!"; }
+        else if (remaining <= 30) { cls = "warning"; text = formatTime(remaining); }
         else { cls = "running"; text = formatTime(remaining); }
       }
       const respClass = getRespClass(t.name);
@@ -158,15 +192,32 @@ function initApp(doc) {
       const timeEl = row.querySelector(".timer-time");
       if (!timeEl) return;
       const remaining = getRemaining(t);
+
       if (t.end_time) {
+        // Звук за 30 секунд (один раз на запуск)
+        if (remaining <= 30 && remaining > 0) {
+          if (!warned.has(t.id)) {
+            warned.add(t.id);
+            playBeep();
+          }
+        }
+        // Если таймер сброшен или перезапущен — сбрасываем флаг предупреждения
+        if (remaining > 30) {
+          warned.delete(t.id);
+        }
+
         if (remaining <= 0) {
           timeEl.textContent = "ГОТОВ!";
           timeEl.className = "timer-time ready";
+        } else if (remaining <= 30) {
+          timeEl.textContent = formatTime(remaining);
+          timeEl.className = "timer-time warning";
         } else {
           timeEl.textContent = formatTime(remaining);
           timeEl.className = "timer-time running";
         }
       } else {
+        warned.delete(t.id);
         timeEl.textContent = formatTime(t.duration_sec);
         timeEl.className = "timer-time idle";
       }
@@ -176,6 +227,7 @@ function initApp(doc) {
   async function startTimer(id) {
     const timer = timers.find(t => t.id === id);
     if (!timer) return;
+    warned.delete(id); // при новом запуске сбрасываем флаг
     const endTime = Date.now() + timer.duration_sec * 1000;
     await supabaseClient.from("timers")
       .update({ end_time: endTime, updated_at: new Date().toISOString() })
@@ -183,6 +235,7 @@ function initApp(doc) {
   }
 
   async function resetTimer(id) {
+    warned.delete(id);
     await supabaseClient.from("timers")
       .update({ end_time: null, updated_at: new Date().toISOString() })
       .eq("id", id);
