@@ -48,7 +48,6 @@
     display: flex; justify-content: space-between;
   }
 
-  /* Стили для режима "поверх окон" (маленькое плавающее окно) */
   body.overlay-mode {
     padding: 8px;
     background: rgba(30, 30, 30, 0.85);
@@ -193,43 +192,28 @@ function subscribe() {
     });
 }
 
-// ---------- Кнопка "Поверх окон" ----------
 document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
-    // Проверяем поддержку Picture-in-Picture
-    if (!document.pictureInPictureEnabled) {
-      alert("Ваш браузер не поддерживает Picture-in-Picture. Используйте Chrome/Edge.");
-      return;
-    }
-
-    // Создаём скрытое видео с текущей страницей через захват экрана?
-    // Нет, используем Document Picture-in-Picture API (Chrome 116+)
     if ('documentPictureInPicture' in window) {
       const pipWindow = await window.documentPictureInPicture.requestWindow({
         width: 420,
         height: 360
       });
 
-      // Копируем стили
       const styles = document.querySelector('style');
       if (styles) {
         pipWindow.document.head.appendChild(styles.cloneNode(true));
       }
 
-      // Копируем содержимое
       const container = document.createElement('div');
       container.innerHTML = document.getElementById('timer-list').innerHTML;
       pipWindow.document.body.appendChild(container);
-
-      // Включаем overlay-режим
       pipWindow.document.body.classList.add('overlay-mode');
 
-      // При закрытии PiP — перезагружаем основную страницу
       pipWindow.addEventListener('pagehide', () => {
         loadTimers();
       });
 
-      // Синхронизируем обновления из основной страницы в PiP
       const observer = new MutationObserver(() => {
         container.innerHTML = document.getElementById('timer-list').innerHTML;
       });
@@ -238,7 +222,6 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
       return;
     }
 
-    // Fallback: если Document PiP не поддерживается — открываем маленькое окно
     window.open(
       window.location.href + '?overlay=1',
       'MobTimersOverlay',
@@ -250,7 +233,6 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
   }
 });
 
-// ---------- Кнопка "Во весь экран" ----------
 document.getElementById("fullscreen-btn").addEventListener("click", () => {
   if (!document.fullscreenElement) {
     document.documentElement.requestFullscreen();
@@ -259,12 +241,10 @@ document.getElementById("fullscreen-btn").addEventListener("click", () => {
   }
 });
 
-// ---------- Режим оверлея по параметру URL ----------
 if (new URLSearchParams(window.location.search).get('overlay') === '1') {
   document.body.classList.add('overlay-mode');
 }
 
-// ---------- Тик каждые полсекунды ----------
 setInterval(() => {
   render();
   document.getElementById("clock").textContent =
