@@ -24,7 +24,13 @@
     display: flex; align-items: center; gap: 12px;
     background: #2a2a2a; border-radius: 8px; padding: 12px 16px;
     margin-bottom: 10px;
+    border-left: 6px solid #555;
   }
+  /* Цвета по респам */
+  .timer-row.resp-top { background: #1f2d1f; border-left-color: #4CAF50; }
+  .timer-row.resp-mid { background: #1f2630; border-left-color: #2196F3; }
+  .timer-row.resp-val { background: #2d1f2d; border-left-color: #9C27B0; }
+
   .timer-name { flex: 1; font-weight: 600; font-size: 1rem; }
   .timer-time {
     font-family: "Consolas", monospace; font-size: 1.4rem;
@@ -102,6 +108,16 @@ function initApp(doc) {
     return Math.max(0, Math.floor((timer.end_time - now) / 1000));
   }
 
+  // Определяем класс респа по названию
+  function getRespClass(name) {
+    if (!name) return "";
+    const n = name.toLowerCase();
+    if (n.includes("топ спот")) return "resp-top";
+    if (n.includes("туда сюда")) return "resp-mid";
+    if (n.includes("долина")) return "resp-val";
+    return "";
+  }
+
   function build() {
     const container = doc.getElementById("timer-list");
     if (!container) return;
@@ -118,8 +134,9 @@ function initApp(doc) {
         if (remaining <= 0) { cls = "ready"; text = "ГОТОВ!"; }
         else { cls = "running"; text = formatTime(remaining); }
       }
+      const respClass = getRespClass(t.name);
       return `
-        <div class="timer-row" data-id="${t.id}">
+        <div class="timer-row ${respClass}" data-id="${t.id}">
           <span class="timer-name">${escapeHtml(t.name)}</span>
           <span class="timer-time ${cls}">${text}</span>
           <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
