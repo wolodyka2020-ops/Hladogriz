@@ -49,17 +49,14 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// ========== ВАШИ ДАННЫЕ SUPABASE ==========
 const SUPABASE_URL = "https://oumrkdpxjcbieyzxahdb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
-// =========================================
 
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let timers = [];
 let channel = null;
 
-// ---------- Форматирование времени ----------
 function formatTime(sec) {
   sec = Math.max(0, Math.floor(sec));
   const m = Math.floor(sec / 60);
@@ -67,7 +64,6 @@ function formatTime(sec) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-// ---------- Отрисовка ----------
 function render() {
   const container = document.getElementById("timer-list");
   if (!timers.length) {
@@ -107,14 +103,12 @@ function escapeHtml(s) {
   }[c]));
 }
 
-// ---------- Вычисление оставшегося времени ----------
 function getRemaining(timer) {
   if (!timer.end_time) return timer.duration_sec;
   const now = Date.now();
   return Math.max(0, Math.ceil((timer.end_time - now) / 1000));
 }
 
-// ---------- Действия ----------
 async function startTimer(id) {
   const timer = timers.find(t => t.id === id);
   if (!timer) return;
@@ -131,7 +125,6 @@ async function resetTimer(id) {
     .eq("id", id);
 }
 
-// ---------- Загрузка и подписка ----------
 async function loadTimers() {
   const { data, error } = await supabase.from("timers").select("*").order("id");
   if (error) {
@@ -164,14 +157,12 @@ function subscribe() {
     });
 }
 
-// ---------- Тик каждые полсекунды ----------
 setInterval(() => {
   render();
   document.getElementById("clock").textContent =
     new Date().toLocaleTimeString("ru-RU");
 }, 500);
 
-// ---------- Запуск ----------
 loadTimers().then(() => subscribe());
 </script>
 </body>
