@@ -41,6 +41,7 @@
   button:hover { opacity: 0.85; }
   .btn-start { background: #2196F3; color: white; }
   .btn-reset { background: #FF9800; color: white; }
+  .btn-cycle { background: #9C27B0; color: white; }
   .status-bar {
     margin-top: 16px; font-size: 0.8rem; color: #888;
     display: flex; justify-content: space-between;
@@ -98,7 +99,7 @@ function initApp(doc) {
   function getRemaining(timer) {
     if (!timer.end_time) return timer.duration_sec;
     const now = Date.now();
-    return Math.max(0, Math.ceil((timer.end_time - now) / 1000));
+    return Math.max(0, Math.floor((timer.end_time - now) / 1000));
   }
 
   function build() {
@@ -122,6 +123,7 @@ function initApp(doc) {
           <span class="timer-name">${escapeHtml(t.name)}</span>
           <span class="timer-time ${cls}">${text}</span>
           <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
+          <button class="btn-cycle" data-action="cycle" data-id="${t.id}">🔄 Круг</button>
           <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
         </div>
       `;
@@ -169,6 +171,10 @@ function initApp(doc) {
       .eq("id", id);
   }
 
+  async function cycleTimer(id) {
+    await startTimer(id);
+  }
+
   async function loadTimers() {
     const { data, error } = await supabaseClient.from("timers").select("*").order("id");
     if (error) {
@@ -207,6 +213,7 @@ function initApp(doc) {
     if (!btn) return;
     const id = Number(btn.dataset.id);
     if (btn.dataset.action === "start") startTimer(id);
+    if (btn.dataset.action === "cycle") cycleTimer(id);
     if (btn.dataset.action === "reset") resetTimer(id);
   });
 
@@ -227,7 +234,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
     if ('documentPictureInPicture' in window) {
       const pipWindow = await window.documentPictureInPicture.requestWindow({
-        width: 460, height: 380
+        width: 520, height: 420
       });
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
@@ -245,7 +252,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
     window.open(
       window.location.pathname + '?overlay=1',
       'MobTimersOverlay',
-      'width=460,height=420,menubar=no,toolbar=no,location=no,status=no'
+      'width=520,height=460,menubar=no,toolbar=no,location=no,status=no'
     );
   } catch (e) {
     console.error("Ошибка PiP:", e);
