@@ -49,10 +49,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-// ========== ЗАМЕНИТЕ ЭТИ ДВЕ СТРОКИ ==========
-const SUPABASE_URL = "https://ВАШ-ПРОЕКТ.supabase.co";
-const SUPABASE_KEY = "sb_publishable_ВАШ_КЛЮЧ";
-// ===========================================
+// ========== ВАШИ ДАННЫЕ SUPABASE ==========
+const SUPABASE_URL = "https://oumrkdpxjcbieyzxahdb.supabase.co";
+const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
+// =========================================
 
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -149,7 +149,6 @@ function subscribe() {
     .on("postgres_changes",
       { event: "*", schema: "public", table: "timers" },
       (payload) => {
-        // Просто перезагружаем все таймеры при любом изменении
         loadTimers();
       }
     )
@@ -165,7 +164,7 @@ function subscribe() {
     });
 }
 
-// ---------- Тик каждую секунду для обновления отображения ----------
+// ---------- Тик каждые полсекунды ----------
 setInterval(() => {
   render();
   document.getElementById("clock").textContent =
