@@ -52,7 +52,7 @@
 const SUPABASE_URL = "https://oumrkdpxjcbieyzxahdb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
 
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 let timers = [];
 let channel = null;
@@ -114,19 +114,19 @@ async function startTimer(id) {
   if (!timer) return;
   const endTime = Date.now() + timer.duration_sec * 1000;
 
-  await supabase.from("timers")
+  await supabaseClient.from("timers")
     .update({ end_time: endTime, updated_at: new Date().toISOString() })
     .eq("id", id);
 }
 
 async function resetTimer(id) {
-  await supabase.from("timers")
+  await supabaseClient.from("timers")
     .update({ end_time: null, updated_at: new Date().toISOString() })
     .eq("id", id);
 }
 
 async function loadTimers() {
-  const { data, error } = await supabase.from("timers").select("*").order("id");
+  const { data, error } = await supabaseClient.from("timers").select("*").order("id");
   if (error) {
     console.error("Ошибка загрузки:", error);
     document.getElementById("timer-list").innerHTML =
@@ -138,7 +138,7 @@ async function loadTimers() {
 }
 
 function subscribe() {
-  channel = supabase.channel("timers-changes")
+  channel = supabaseClient.channel("timers-changes")
     .on("postgres_changes",
       { event: "*", schema: "public", table: "timers" },
       (payload) => {
