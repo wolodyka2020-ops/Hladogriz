@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mob Timers</title>
+<title>Mob Timers + LS</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -11,6 +11,7 @@
     background: #1e1e1e; color: #eee; padding: 20px; min-height: 100vh;
   }
   h1 { font-size: 1.3rem; margin-bottom: 16px; color: #4CAF50; }
+  h2 { font-size: 1.1rem; margin: 20px 0 10px; color: #4CAF50; }
 
   .toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
   .toolbar button {
@@ -53,9 +54,59 @@
     display: flex; justify-content: space-between;
   }
 
+  /* Таблица игроков */
+  .players-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #2a2a2a;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .players-table th,
+  .players-table td {
+    padding: 8px 10px;
+    text-align: center;
+    border-bottom: 1px solid #3a3a3a;
+  }
+  .players-table th {
+    background: #333;
+    color: #4CAF50;
+    font-size: 0.85rem;
+  }
+  .players-table td.name-cell {
+    text-align: left;
+    min-width: 160px;
+  }
+  .player-name-input {
+    background: #1e1e1e;
+    color: #eee;
+    border: 1px solid #444;
+    border-radius: 4px;
+    padding: 4px 6px;
+    width: 100%;
+    font-size: 0.95rem;
+  }
+  .ls-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .ls-count {
+    min-width: 28px;
+    font-family: "Consolas", monospace;
+    font-weight: bold;
+    font-size: 1rem;
+  }
+  .btn-plus { background: #4CAF50; color: white; padding: 4px 8px; }
+  .btn-minus { background: #f44336; color: white; padding: 4px 8px; }
+  .btn-remove-player { background: #555; color: white; padding: 4px 8px; }
+
   body.overlay-mode { padding: 8px; background: rgba(30, 30, 30, 0.95); }
   body.overlay-mode .toolbar,
-  body.overlay-mode h1 { display: none; }
+  body.overlay-mode h1,
+  body.overlay-mode h2 { display: none; }
   body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
   body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
@@ -71,7 +122,15 @@
   <button id="pip-btn">📌 Поверх окон</button>
 </div>
 
+<h2>Таймеры респавна</h2>
 <div id="timer-list">Загрузка…</div>
+
+<h2>Игроки и ЛС</h2>
+<div class="toolbar">
+  <button id="add-player-btn">+ Добавить игрока</button>
+</div>
+<div id="players-list">Загрузка…</div>
+
 <div class="status-bar">
   <span id="conn-status">Подключение…</span>
   <span id="clock"></span>
@@ -85,6 +144,7 @@ const SUPABASE_KEY = "sb_publishable_-K-vn5nJmk7UUILB7TBbKQ_vlsLg5dE";
 function initApp(doc) {
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let timers = [];
+  let players = [];
   let channel = null;
   let built = false;
 
@@ -109,7 +169,6 @@ function initApp(doc) {
     return "other";
   }
 
-  // Голос: "Топ спот, погнали нахуй!" / "Туда сюда, погнали нахуй!" / "Долина, погнали нахуй!"
   function playVoiceGo(spotName) {
     try {
       const synth = window.speechSynthesis;
@@ -130,7 +189,6 @@ function initApp(doc) {
     }
   }
 
-  // Звук за 30 секунд — двойной писк
   function playAlarm30sec() {
     try {
       const ctx = ensureAudio();
@@ -153,7 +211,6 @@ function initApp(doc) {
     }
   }
 
-  // Чистое имя спота для озвучки
   function getSpotLabel(name) {
     if (!name) return "Спот";
     const n = name.toLowerCase();
@@ -191,7 +248,7 @@ function initApp(doc) {
     return "";
   }
 
-  function build() {
+  function buildTimers() {
     const container = doc.getElementById("timer-list");
     if (!container) return;
     if (!timers.length) {
@@ -222,8 +279,63 @@ function initApp(doc) {
     built = true;
   }
 
+  function buildPlayers() {
+    const container = doc.getElementById("players-list");
+    if (!container) return;
+    if (!players.length) {
+      container.innerHTML = "<p style='color:#888'>Нет игроков. Нажмите «+ Добавить игрока».</p>";
+      return;
+    }
+    container.innerHTML = `
+      <table class="players-table">
+        <thead>
+          <tr>
+            <th>Игрок</th>
+            <th>Простой ЛС</th>
+            <th>ТК Хай ЛС</th>
+            <th>Топ ЛС</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${players.map(p => `
+            <tr data-player-id="${p.id}">
+              <td class="name-cell">
+                <input class="player-name-input" type="text" value="${escapeHtml(p.name)}" data-name-id="${p.id}">
+              </td>
+              <td>
+                <div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="simple_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.simple_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="simple_ls" data-id="${p.id}">+</button>
+                </div>
+              </td>
+              <td>
+                <div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="hard_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.hard_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="hard_ls" data-id="${p.id}">+</button>
+                </div>
+              </td>
+              <td>
+                <div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="top_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.top_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="top_ls" data-id="${p.id}">+</button>
+                </div>
+              </td>
+              <td>
+                <button class="btn-remove-player" data-remove-player="${p.id}">✕</button>
+              </td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
   function updateTimes() {
-    if (!built) { build(); return; }
+    if (!built) { buildTimers(); return; }
     const container = doc.getElementById("timer-list");
     if (!container) return;
     timers.forEach(t => {
@@ -294,22 +406,71 @@ function initApp(doc) {
   async function loadTimers() {
     const { data, error } = await supabaseClient.from("timers").select("*").order("id");
     if (error) {
-      console.error("Ошибка загрузки:", error);
+      console.error("Ошибка загрузки таймеров:", error);
       const container = doc.getElementById("timer-list");
       if (container) container.innerHTML =
-        "<p style='color:#f44336'>Ошибка подключения к Supabase.</p>";
+        "<p style='color:#f44336'>Ошибка подключения к Supabase (timers).</p>";
       return;
     }
     timers = data || [];
     built = false;
-    build();
+    buildTimers();
+  }
+
+  async function loadPlayers() {
+    const { data, error } = await supabaseClient.from("players").select("*").order("id");
+    if (error) {
+      console.error("Ошибка загрузки игроков:", error);
+      const container = doc.getElementById("players-list");
+      if (container) container.innerHTML =
+        "<p style='color:#f44336'>Ошибка подключения к Supabase (players).</p>";
+      return;
+    }
+    players = data || [];
+    buildPlayers();
+  }
+
+  async function addPlayer() {
+    const { error } = await supabaseClient.from("players").insert({
+      name: "Новый игрок",
+      simple_ls: 0,
+      hard_ls: 0,
+      top_ls: 0
+    });
+    if (error) console.error("Ошибка добавления игрока:", error);
+  }
+
+  async function removePlayer(id) {
+    const { error } = await supabaseClient.from("players").delete().eq("id", id);
+    if (error) console.error("Ошибка удаления игрока:", error);
+  }
+
+  async function updatePlayerName(id, name) {
+    const { error } = await supabaseClient.from("players")
+      .update({ name, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) console.error("Ошибка переименования:", error);
+  }
+
+  async function changeLS(id, type, delta) {
+    const player = players.find(p => p.id === id);
+    if (!player) return;
+    const newVal = Math.max(0, (player[type] || 0) + delta);
+    const { error } = await supabaseClient.from("players")
+      .update({ [type]: newVal, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) console.error("Ошибка изменения ЛС:", error);
   }
 
   function subscribe() {
-    channel = supabaseClient.channel("timers-changes-" + Math.random().toString(36).slice(2))
+    channel = supabaseClient.channel("all-changes-" + Math.random().toString(36).slice(2))
       .on("postgres_changes",
         { event: "*", schema: "public", table: "timers" },
         () => { loadTimers(); }
+      )
+      .on("postgres_changes",
+        { event: "*", schema: "public", table: "players" },
+        () => { loadPlayers(); }
       )
       .subscribe((status) => {
         const el = doc.getElementById("conn-status");
@@ -324,13 +485,49 @@ function initApp(doc) {
       });
   }
 
+  // Делегирование кликов
   doc.body.addEventListener("click", (e) => {
-    const btn = e.target.closest("button[data-action]");
+    const btn = e.target.closest("button");
     if (!btn) return;
-    const id = Number(btn.dataset.id);
-    if (btn.dataset.action === "start") startTimer(id);
-    if (btn.dataset.action === "cycle") cycleTimer(id);
-    if (btn.dataset.action === "reset") resetTimer(id);
+
+    // Таймеры
+    if (btn.dataset.action) {
+      const id = Number(btn.dataset.id);
+      if (btn.dataset.action === "start") startTimer(id);
+      if (btn.dataset.action === "cycle") cycleTimer(id);
+      if (btn.dataset.action === "reset") resetTimer(id);
+      return;
+    }
+
+    // ЛС +/-
+    if (btn.dataset.lsAction) {
+      const id = Number(btn.dataset.id);
+      const type = btn.dataset.lsType;
+      const delta = btn.dataset.lsAction === "plus" ? 1 : -1;
+      changeLS(id, type, delta);
+      return;
+    }
+
+    // Удалить игрока
+    if (btn.dataset.removePlayer) {
+      removePlayer(Number(btn.dataset.removePlayer));
+      return;
+    }
+
+    // Добавить игрока
+    if (btn.id === "add-player-btn") {
+      addPlayer();
+      return;
+    }
+  });
+
+  // Переименование игрока
+  doc.body.addEventListener("change", (e) => {
+    const input = e.target.closest(".player-name-input");
+    if (!input) return;
+    const id = Number(input.dataset.nameId);
+    const name = input.value.trim() || "Без имени";
+    updatePlayerName(id, name);
   });
 
   setInterval(() => {
@@ -339,7 +536,7 @@ function initApp(doc) {
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers().then(() => subscribe());
+  loadTimers().then(() => loadPlayers()).then(() => subscribe());
 }
 
 if (document.getElementById("timer-list")) {
@@ -350,12 +547,13 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
     if ('documentPictureInPicture' in window) {
       const pipWindow = await window.documentPictureInPicture.requestWindow({
-        width: 520, height: 420
+        width: 560, height: 460
       });
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
       pipWindow.document.body.innerHTML = `
         <div id="timer-list">Загрузка…</div>
+        <div id="players-list"></div>
         <div class="status-bar">
           <span id="conn-status">Подключение…</span>
           <span id="clock"></span>
@@ -368,7 +566,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
     window.open(
       window.location.pathname + '?overlay=1',
       'MobTimersOverlay',
-      'width=520,height=460,menubar=no,toolbar=no,location=no,status=no'
+      'width=560,height=500,menubar=no,toolbar=no,location=no,status=no'
     );
   } catch (e) {
     console.error("Ошибка PiP:", e);
