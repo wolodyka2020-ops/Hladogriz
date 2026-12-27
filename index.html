@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mob Timers + LS</title>
+<title>Mob Timers + LS + History</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -13,13 +13,39 @@
   h1 { font-size: 1.3rem; margin-bottom: 16px; color: #4CAF50; }
   h2 { font-size: 1.1rem; margin: 20px 0 10px; color: #4CAF50; }
 
-  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .toolbar button {
     background: #333; color: #eee; border: 1px solid #555;
     padding: 8px 14px; border-radius: 6px; cursor: pointer;
     font-size: 0.9rem; font-weight: 600;
   }
   .toolbar button:hover { background: #444; }
+
+  .who-box {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+  }
+  .who-box input {
+    background: #2a2a2a; color: #eee; border: 1px solid #555;
+    padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; width: 220px;
+  }
+  .who-box label { font-size: 0.85rem; color: #aaa; }
+
+  /* Вкладки */
+  .tabs {
+    display: flex; gap: 6px; margin-bottom: 16px;
+    border-bottom: 1px solid #333; padding-bottom: 8px;
+  }
+  .tab-btn {
+    background: transparent; color: #aaa; border: 1px solid #444;
+    padding: 8px 16px; border-radius: 6px; cursor: pointer;
+    font-size: 0.9rem; font-weight: 600;
+  }
+  .tab-btn:hover { background: #2a2a2a; color: #eee; }
+  .tab-btn.active {
+    background: #4CAF50; color: white; border-color: #4CAF50;
+  }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
 
   .timer-row {
     display: flex; align-items: center; gap: 12px;
@@ -102,10 +128,31 @@
   .btn-minus { background: #f44336; color: white; padding: 4px 8px; }
   .btn-remove-player { background: #555; color: white; padding: 4px 8px; }
 
+  .history-list {
+    background: #2a2a2a;
+    border-radius: 8px;
+    padding: 10px 14px;
+    max-height: 500px;
+    overflow-y: auto;
+    font-size: 0.85rem;
+  }
+  .history-item {
+    padding: 4px 0;
+    border-bottom: 1px solid #333;
+    display: flex;
+    gap: 8px;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-time { color: #888; min-width: 70px; }
+  .history-who { color: #4CAF50; font-weight: 600; }
+  .history-action { color: #ccc; }
+
   body.overlay-mode { padding: 8px; background: rgba(30, 30, 30, 0.95); }
   body.overlay-mode .toolbar,
   body.overlay-mode h1,
-  body.overlay-mode h2 { display: none; }
+  body.overlay-mode h2,
+  body.overlay-mode .who-box,
+  body.overlay-mode .tabs { display: none; }
   body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
   body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
@@ -117,18 +164,42 @@
 
 <h1>⏱ Mob Timers</h1>
 
+<div class="who-box">
+  <label>Я:</label>
+  <input id="who-input" type="text" placeholder="Введи своё имя" value="">
+</div>
+
 <div class="toolbar">
   <button id="pip-btn">📌 Поверх окон</button>
 </div>
 
-<h2>Таймеры респавна</h2>
-<div id="timer-list">Загрузка…</div>
-
-<h2>Игроки и ЛС</h2>
-<div class="toolbar">
-  <button id="add-player-btn">+ Добавить игрока</button>
+<!-- Вкладки -->
+<div class="tabs">
+  <button class="tab-btn active" data-tab="timers">⏱ Таймеры</button>
+  <button class="tab-btn" data-tab="players">👥 Игроки и ЛС</button>
+  <button class="tab-btn" data-tab="history">📜 История</button>
 </div>
-<div id="players-list">Загрузка…</div>
+
+<!-- Таймеры -->
+<div class="tab-content active" id="tab-timers">
+  <h2>Таймеры респавна</h2>
+  <div id="timer-list">Загрузка…</div>
+</div>
+
+<!-- Игроки -->
+<div class="tab-content" id="tab-players">
+  <h2>Игроки и ЛС</h2>
+  <div class="toolbar">
+    <button id="add-player-btn">+ Добавить игрока</button>
+  </div>
+  <div id="players-list">Загрузка…</div>
+</div>
+
+<!-- История -->
+<div class="tab-content" id="tab-history">
+  <h2>История действий</h2>
+  <div id="history-list" class="history-list">Загрузка…</div>
+</div>
 
 <div class="status-bar">
   <span id="conn-status">Подключение…</span>
@@ -144,12 +215,53 @@ function initApp(doc) {
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   let timers = [];
   let players = [];
+  let history = [];
   let channel = null;
   let built = false;
 
   let audioCtx = null;
   const warned30 = new Set();
   const warned120 = new Set();
+
+  // Имя текущего пользователя
+  function getWho() {
+    const input = doc.getElementById("who-input");
+    const val = input ? input.value.trim() : "";
+    if (val) {
+      try { localStorage.setItem("mob_who", val); } catch (e) {}
+      return val;
+    }
+    try {
+      const saved = localStorage.getItem("mob_who");
+      if (saved) return saved;
+    } catch (e) {}
+    return "Неизвестно";
+  }
+
+  const whoInput = doc.getElementById("who-input");
+  if (whoInput) {
+    try {
+      const saved = localStorage.getItem("mob_who");
+      if (saved) whoInput.value = saved;
+    } catch (e) {}
+    whoInput.addEventListener("change", () => {
+      try { localStorage.setItem("mob_who", whoInput.value.trim()); } catch (e) {}
+    });
+  }
+
+  // Переключение вкладок
+  const tabButtons = doc.querySelectorAll(".tab-btn");
+  const tabContents = doc.querySelectorAll(".tab-content");
+  tabButtons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      tabButtons.forEach(b => b.classList.remove("active"));
+      tabContents.forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+      const tabId = btn.dataset.tab;
+      const content = doc.getElementById("tab-" + tabId);
+      if (content) content.classList.add("active");
+    });
+  });
 
   function ensureAudio() {
     if (!audioCtx) {
@@ -333,6 +445,26 @@ function initApp(doc) {
     `;
   }
 
+  function buildHistory() {
+    const container = doc.getElementById("history-list");
+    if (!container) return;
+    if (!history.length) {
+      container.innerHTML = "<p style='color:#888'>Пока нет действий.</p>";
+      return;
+    }
+    container.innerHTML = history.map(h => {
+      const d = new Date(h.created_at);
+      const timeStr = isNaN(d) ? "" : d.toLocaleTimeString("ru-RU");
+      return `
+        <div class="history-item">
+          <span class="history-time">${timeStr}</span>
+          <span class="history-who">${escapeHtml(h.who || "Неизвестно")}</span>
+          <span class="history-action">${escapeHtml(h.action)}${h.details ? " — " + escapeHtml(h.details) : ""}</span>
+        </div>
+      `;
+    }).join("");
+  }
+
   function updateTimes() {
     if (!built) { buildTimers(); return; }
     const container = doc.getElementById("timer-list");
@@ -379,6 +511,18 @@ function initApp(doc) {
     });
   }
 
+  async function logHistory(action, details = "") {
+    try {
+      await supabaseClient.from("history").insert({
+        who: getWho(),
+        action,
+        details
+      });
+    } catch (e) {
+      console.error("Ошибка записи истории:", e);
+    }
+  }
+
   async function startTimer(id) {
     const timer = timers.find(t => t.id === id);
     if (!timer) return;
@@ -388,18 +532,29 @@ function initApp(doc) {
     await supabaseClient.from("timers")
       .update({ end_time: endTime, updated_at: new Date().toISOString() })
       .eq("id", id);
+    logHistory("Пуск таймера", timer.name);
   }
 
   async function resetTimer(id) {
+    const timer = timers.find(t => t.id === id);
     warned30.delete(id);
     warned120.delete(id);
     await supabaseClient.from("timers")
       .update({ end_time: null, updated_at: new Date().toISOString() })
       .eq("id", id);
+    logHistory("Сброс таймера", timer ? timer.name : `id ${id}`);
   }
 
   async function cycleTimer(id) {
-    await startTimer(id);
+    const timer = timers.find(t => t.id === id);
+    if (!timer) return;
+    warned30.delete(id);
+    warned120.delete(id);
+    const endTime = Date.now() + timer.duration_sec * 1000;
+    await supabaseClient.from("timers")
+      .update({ end_time: endTime, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    logHistory("Круг таймера", timer.name);
   }
 
   async function loadTimers() {
@@ -429,6 +584,22 @@ function initApp(doc) {
     buildPlayers();
   }
 
+  async function loadHistory() {
+    const { data, error } = await supabaseClient.from("history")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) {
+      console.error("Ошибка загрузки истории:", error);
+      const container = doc.getElementById("history-list");
+      if (container) container.innerHTML =
+        "<p style='color:#f44336'>Ошибка подключения к Supabase (history).</p>";
+      return;
+    }
+    history = data || [];
+    buildHistory();
+  }
+
   async function addPlayer() {
     const { error } = await supabaseClient.from("players").insert({
       name: "Новый игрок",
@@ -437,18 +608,24 @@ function initApp(doc) {
       top_ls: 0
     });
     if (error) console.error("Ошибка добавления игрока:", error);
+    else logHistory("Добавил игрока");
   }
 
   async function removePlayer(id) {
+    const p = players.find(x => x.id === id);
     const { error } = await supabaseClient.from("players").delete().eq("id", id);
     if (error) console.error("Ошибка удаления игрока:", error);
+    else logHistory("Удалил игрока", p ? p.name : "");
   }
 
   async function updatePlayerName(id, name) {
+    const p = players.find(x => x.id === id);
+    const oldName = p ? p.name : "";
     const { error } = await supabaseClient.from("players")
       .update({ name, updated_at: new Date().toISOString() })
       .eq("id", id);
     if (error) console.error("Ошибка переименования:", error);
+    else logHistory("Переименовал игрока", `${oldName} → ${name}`);
   }
 
   async function changeLS(id, type, delta) {
@@ -459,6 +636,14 @@ function initApp(doc) {
       .update({ [type]: newVal, updated_at: new Date().toISOString() })
       .eq("id", id);
     if (error) console.error("Ошибка изменения ЛС:", error);
+    else {
+      const typeNames = {
+        simple_ls: "Простой ЛС",
+        hard_ls: "Хай ЛС",
+        top_ls: "Топ ЛС"
+      };
+      logHistory(`${delta > 0 ? "Добавил" : "Убрал"} ${typeNames[type] || type}`, `${player.name}: ${newVal}`);
+    }
   }
 
   function subscribe() {
@@ -470,6 +655,10 @@ function initApp(doc) {
       .on("postgres_changes",
         { event: "*", schema: "public", table: "players" },
         () => { loadPlayers(); }
+      )
+      .on("postgres_changes",
+        { event: "*", schema: "public", table: "history" },
+        () => { loadHistory(); }
       )
       .subscribe((status) => {
         const el = doc.getElementById("conn-status");
@@ -529,7 +718,10 @@ function initApp(doc) {
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers().then(() => loadPlayers()).then(() => subscribe());
+  loadTimers()
+    .then(() => loadPlayers())
+    .then(() => loadHistory())
+    .then(() => subscribe());
 }
 
 if (document.getElementById("timer-list")) {
@@ -547,6 +739,7 @@ document.getElementById("pip-btn").addEventListener("click", async () => {
       pipWindow.document.body.innerHTML = `
         <div id="timer-list">Загрузка…</div>
         <div id="players-list"></div>
+        <div id="history-list" class="history-list"></div>
         <div class="status-bar">
           <span id="conn-status">Подключение…</span>
           <span id="clock"></span>
