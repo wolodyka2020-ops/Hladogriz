@@ -21,9 +21,7 @@
   }
   .toolbar button:hover { background: #444; }
 
-  .who-box {
-    display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
-  }
+  .who-box { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
   .who-box input {
     background: #2a2a2a; color: #eee; border: 1px solid #555;
     padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; width: 220px;
@@ -40,9 +38,7 @@
     font-size: 0.9rem; font-weight: 600;
   }
   .tab-btn:hover { background: #2a2a2a; color: #eee; }
-  .tab-btn.active {
-    background: #4CAF50; color: white; border-color: #4CAF50;
-  }
+  .tab-btn.active { background: #4CAF50; color: white; border-color: #4CAF50; }
   .tab-content { display: none; }
   .tab-content.active { display: block; }
 
@@ -80,66 +76,48 @@
   }
 
   .players-table {
-    width: 100%;
-    border-collapse: collapse;
-    background: #2a2a2a;
-    border-radius: 8px;
-    overflow: hidden;
-    margin-top: 10px;
+    width: 100%; border-collapse: collapse;
+    background: #2a2a2a; border-radius: 8px;
+    overflow: hidden; margin-top: 10px;
   }
-  .players-table th,
-  .players-table td {
-    padding: 8px 10px;
-    text-align: center;
-    border-bottom: 1px solid #3a3a3a;
+  .players-table th, .players-table td {
+    padding: 8px 10px; text-align: center; border-bottom: 1px solid #3a3a3a;
   }
-  .players-table th {
-    background: #333;
-    color: #4CAF50;
-    font-size: 0.85rem;
-  }
-  .players-table td.name-cell {
-    text-align: left;
-    min-width: 160px;
-  }
+  .players-table th { background: #333; color: #4CAF50; font-size: 0.85rem; }
+  .players-table td.name-cell { text-align: left; min-width: 160px; }
   .player-name-input {
-    background: #1e1e1e;
-    color: #eee;
-    border: 1px solid #444;
-    border-radius: 4px;
-    padding: 4px 6px;
-    width: 100%;
-    font-size: 0.95rem;
+    background: #1e1e1e; color: #eee; border: 1px solid #444;
+    border-radius: 4px; padding: 4px 6px; width: 100%; font-size: 0.95rem;
   }
   .ls-controls {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
   }
-  .ls-count {
-    min-width: 28px;
-    font-family: "Consolas", monospace;
-    font-weight: bold;
-    font-size: 1rem;
-  }
+  .ls-count { min-width: 28px; font-family: "Consolas", monospace; font-weight: bold; font-size: 1rem; }
   .btn-plus { background: #4CAF50; color: white; padding: 4px 8px; }
   .btn-minus { background: #f44336; color: white; padding: 4px 8px; }
   .btn-remove-player { background: #555; color: white; padding: 4px 8px; }
 
+  /* Блок дропа */
+  .drop-box {
+    background: #2a2a2a; border-radius: 8px; padding: 12px 16px;
+    margin: 14px 0; display: flex; flex-direction: column; gap: 10px;
+  }
+  .drop-box h3 { font-size: 1rem; color: #FFC107; margin: 0; }
+  .drop-row {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  }
+  .drop-select {
+    background: #1e1e1e; color: #eee; border: 1px solid #444;
+    border-radius: 6px; padding: 6px 10px; font-size: 0.9rem;
+  }
+  .btn-drop { background: #FF5722; color: white; }
+
   .history-list {
-    background: #2a2a2a;
-    border-radius: 8px;
-    padding: 10px 14px;
-    max-height: 500px;
-    overflow-y: auto;
-    font-size: 0.85rem;
+    background: #2a2a2a; border-radius: 8px; padding: 10px 14px;
+    max-height: 500px; overflow-y: auto; font-size: 0.85rem;
   }
   .history-item {
-    padding: 4px 0;
-    border-bottom: 1px solid #333;
-    display: flex;
-    gap: 8px;
+    padding: 4px 0; border-bottom: 1px solid #333; display: flex; gap: 8px;
   }
   .history-item:last-child { border-bottom: none; }
   .history-time { color: #888; min-width: 70px; }
@@ -151,7 +129,8 @@
   body.overlay-mode h1,
   body.overlay-mode h2,
   body.overlay-mode .who-box,
-  body.overlay-mode .tabs { display: none; }
+  body.overlay-mode .tabs,
+  body.overlay-mode .drop-box { display: none; }
   body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
   body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
@@ -188,6 +167,17 @@
   <div class="toolbar">
     <button id="add-player-btn">+ Добавить игрока</button>
   </div>
+
+  <div class="drop-box">
+    <h3>Дроп делим на 3 человека</h3>
+    <div class="drop-row">
+      <select id="drop-p1" class="drop-select"></select>
+      <select id="drop-p2" class="drop-select"></select>
+      <select id="drop-p3" class="drop-select"></select>
+      <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
+    </div>
+  </div>
+
   <div id="players-list">Загрузка…</div>
 </div>
 
@@ -218,7 +208,6 @@ function initApp(doc) {
   const warned30 = new Set();
   const warned120 = new Set();
 
-  // --- Работа с ником ---
   function getWho() {
     const input = doc.getElementById("who-input");
     let val = input ? input.value.trim() : "";
@@ -264,9 +253,7 @@ function initApp(doc) {
   });
 
   function ensureAudio() {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
     return audioCtx;
   }
@@ -285,19 +272,13 @@ function initApp(doc) {
       const synth = window.speechSynthesis;
       if (!synth) return;
       synth.cancel();
-      const phrase = `${spotName} — погнали нахуй!`;
-      const utter = new SpeechSynthesisUtterance(phrase);
-      utter.lang = "ru-RU";
-      utter.rate = 1.05;
-      utter.pitch = 1.0;
-      utter.volume = 1.0;
+      const utter = new SpeechSynthesisUtterance(`${spotName} — погнали нахуй!`);
+      utter.lang = "ru-RU"; utter.rate = 1.05; utter.pitch = 1.0; utter.volume = 1.0;
       const voices = synth.getVoices();
       const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru"));
       if (ruVoice) utter.voice = ruVoice;
       synth.speak(utter);
-    } catch (e) {
-      console.error("Ошибка озвучки:", e);
-    }
+    } catch (e) { console.error("Ошибка озвучки:", e); }
   }
 
   function playAlarm30sec() {
@@ -312,14 +293,10 @@ function initApp(doc) {
         gain.gain.setValueAtTime(0.001, now + offset);
         gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + offset);
-        osc.stop(now + offset + 0.16);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + offset); osc.stop(now + offset + 0.16);
       });
-    } catch (e) {
-      console.error("Звук 30 сек не сработал:", e);
-    }
+    } catch (e) { console.error("Звук 30 сек не сработал:", e); }
   }
 
   function getSpotLabel(name) {
@@ -340,15 +317,14 @@ function initApp(doc) {
   }
 
   function escapeHtml(s) {
-    return s.replace(/[&<>"']/g, c => ({
+    return String(s).replace(/[&<>"']/g, c => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[c]));
   }
 
   function getRemaining(timer) {
     if (!timer.end_time) return timer.duration_sec;
-    const now = Date.now();
-    return Math.max(0, Math.floor((timer.end_time - now) / 1000));
+    return Math.max(0, Math.floor((timer.end_time - Date.now()) / 1000));
   }
 
   function getRespClass(name) {
@@ -364,21 +340,18 @@ function initApp(doc) {
     if (!container) return;
     if (!timers.length) {
       container.innerHTML = "<p style='color:#888'>Нет таймеров. Добавьте через SQL.</p>";
-      built = true;
-      return;
+      built = true; return;
     }
     container.innerHTML = timers.map(t => {
       const remaining = getRemaining(t);
-      let cls = "idle";
-      let text = formatTime(t.duration_sec);
+      let cls = "idle", text = formatTime(t.duration_sec);
       if (t.end_time) {
         if (remaining <= 0) { cls = "ready"; text = "ГОТОВ!"; }
         else if (remaining <= 30) { cls = "warning"; text = formatTime(remaining); }
         else { cls = "running"; text = formatTime(remaining); }
       }
-      const respClass = getRespClass(t.name);
       return `
-        <div class="timer-row ${respClass}" data-id="${t.id}">
+        <div class="timer-row ${getRespClass(t.name)}" data-id="${t.id}">
           <span class="timer-name">${escapeHtml(t.name)}</span>
           <span class="timer-time ${cls}">${text}</span>
           <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
@@ -395,54 +368,60 @@ function initApp(doc) {
     if (!container) return;
     if (!players.length) {
       container.innerHTML = "<p style='color:#888'>Нет игроков. Нажмите «+ Добавить игрока».</p>";
-      return;
-    }
-    container.innerHTML = `
-      <table class="players-table">
-        <thead>
-          <tr>
-            <th>Игрок</th>
-            <th>Простой ЛС</th>
-            <th>Хай ЛС</th>
-            <th>Топ ЛС</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${players.map(p => `
-            <tr data-player-id="${p.id}">
-              <td class="name-cell">
-                <input class="player-name-input" type="text" value="${escapeHtml(p.name)}" data-name-id="${p.id}">
-              </td>
-              <td>
-                <div class="ls-controls">
+    } else {
+      container.innerHTML = `
+        <table class="players-table">
+          <thead>
+            <tr>
+              <th>Игрок</th><th>Простой ЛС</th><th>Хай ЛС</th><th>Топ ЛС</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${players.map(p => `
+              <tr data-player-id="${p.id}">
+                <td class="name-cell">
+                  <input class="player-name-input" type="text" value="${escapeHtml(p.name)}" data-name-id="${p.id}">
+                </td>
+                <td><div class="ls-controls">
                   <button class="btn-minus" data-ls-action="minus" data-ls-type="simple_ls" data-id="${p.id}">−</button>
                   <span class="ls-count">${p.simple_ls}</span>
                   <button class="btn-plus" data-ls-action="plus" data-ls-type="simple_ls" data-id="${p.id}">+</button>
-                </div>
-              </td>
-              <td>
-                <div class="ls-controls">
+                </div></td>
+                <td><div class="ls-controls">
                   <button class="btn-minus" data-ls-action="minus" data-ls-type="hard_ls" data-id="${p.id}">−</button>
                   <span class="ls-count">${p.hard_ls}</span>
                   <button class="btn-plus" data-ls-action="plus" data-ls-type="hard_ls" data-id="${p.id}">+</button>
-                </div>
-              </td>
-              <td>
-                <div class="ls-controls">
+                </div></td>
+                <td><div class="ls-controls">
                   <button class="btn-minus" data-ls-action="minus" data-ls-type="top_ls" data-id="${p.id}">−</button>
                   <span class="ls-count">${p.top_ls}</span>
                   <button class="btn-plus" data-ls-action="plus" data-ls-type="top_ls" data-id="${p.id}">+</button>
-                </div>
-              </td>
-              <td>
-                <button class="btn-remove-player" data-remove-player="${p.id}">✕</button>
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    `;
+                </div></td>
+                <td><button class="btn-remove-player" data-remove-player="${p.id}">✕</button></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+    updateDropSelects();
+  }
+
+  // Заполняем выпадающие списки для дропа
+  function updateDropSelects() {
+    const sel1 = doc.getElementById("drop-p1");
+    const sel2 = doc.getElementById("drop-p2");
+    const sel3 = doc.getElementById("drop-p3");
+    if (!sel1 || !sel2 || !sel3) return;
+
+    const options = players.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+
+    [sel1, sel2, sel3].forEach((sel, i) => {
+      const prev = sel.value;
+      sel.innerHTML = players.length ? options : `<option value="">— нет игроков —</option>`;
+      if (players[i]) sel.value = String(players[i].id);
+      if (prev && players.some(p => String(p.id) === prev)) sel.value = prev;
+    });
   }
 
   function buildHistory() {
@@ -458,7 +437,7 @@ function initApp(doc) {
       return `
         <div class="history-item">
           <span class="history-time">${timeStr}</span>
-          <span class="history-who">${escapeHtml(h.who || "Неизвестно")}</span>
+          <span class="history-who">${escapeHtml(h.who || "Без ника")}</span>
           <span class="history-action">${escapeHtml(h.action)}${h.details ? " — " + escapeHtml(h.details) : ""}</span>
         </div>
       `;
@@ -477,34 +456,20 @@ function initApp(doc) {
       const remaining = getRemaining(t);
 
       if (t.end_time) {
-        if (remaining <= 120 && remaining > 30) {
-          if (!warned120.has(t.id)) {
-            warned120.add(t.id);
-            playVoiceGo(getSpotLabel(t.name));
-          }
+        if (remaining <= 120 && remaining > 30 && !warned120.has(t.id)) {
+          warned120.add(t.id); playVoiceGo(getSpotLabel(t.name));
         }
-        if (remaining <= 30 && remaining > 0) {
-          if (!warned30.has(t.id)) {
-            warned30.add(t.id);
-            playAlarm30sec();
-          }
+        if (remaining <= 30 && remaining > 0 && !warned30.has(t.id)) {
+          warned30.add(t.id); playAlarm30sec();
         }
         if (remaining > 120) warned120.delete(t.id);
         if (remaining > 30) warned30.delete(t.id);
 
-        if (remaining <= 0) {
-          timeEl.textContent = "ГОТОВ!";
-          timeEl.className = "timer-time ready";
-        } else if (remaining <= 30) {
-          timeEl.textContent = formatTime(remaining);
-          timeEl.className = "timer-time warning";
-        } else {
-          timeEl.textContent = formatTime(remaining);
-          timeEl.className = "timer-time running";
-        }
+        if (remaining <= 0) { timeEl.textContent = "ГОТОВ!"; timeEl.className = "timer-time ready"; }
+        else if (remaining <= 30) { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time warning"; }
+        else { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time running"; }
       } else {
-        warned30.delete(t.id);
-        warned120.delete(t.id);
+        warned30.delete(t.id); warned120.delete(t.id);
         timeEl.textContent = formatTime(t.duration_sec);
         timeEl.className = "timer-time idle";
       }
@@ -513,32 +478,22 @@ function initApp(doc) {
 
   async function logHistory(action, details = "") {
     try {
-      await supabaseClient.from("history").insert({
-        who: getWho(),
-        action,
-        details
-      });
-    } catch (e) {
-      console.error("Ошибка записи истории:", e);
-    }
+      await supabaseClient.from("history").insert({ who: getWho(), action, details });
+    } catch (e) { console.error("Ошибка записи истории:", e); }
   }
 
   async function startTimer(id) {
-    const timer = timers.find(t => t.id === id);
-    if (!timer) return;
-    warned30.delete(id);
-    warned120.delete(id);
-    const endTime = Date.now() + timer.duration_sec * 1000;
+    const timer = timers.find(t => t.id === id); if (!timer) return;
+    warned30.delete(id); warned120.delete(id);
     await supabaseClient.from("timers")
-      .update({ end_time: endTime, updated_at: new Date().toISOString() })
+      .update({ end_time: Date.now() + timer.duration_sec * 1000, updated_at: new Date().toISOString() })
       .eq("id", id);
     logHistory("Пуск таймера", timer.name);
   }
 
   async function resetTimer(id) {
     const timer = timers.find(t => t.id === id);
-    warned30.delete(id);
-    warned120.delete(id);
+    warned30.delete(id); warned120.delete(id);
     await supabaseClient.from("timers")
       .update({ end_time: null, updated_at: new Date().toISOString() })
       .eq("id", id);
@@ -546,13 +501,10 @@ function initApp(doc) {
   }
 
   async function cycleTimer(id) {
-    const timer = timers.find(t => t.id === id);
-    if (!timer) return;
-    warned30.delete(id);
-    warned120.delete(id);
-    const endTime = Date.now() + timer.duration_sec * 1000;
+    const timer = timers.find(t => t.id === id); if (!timer) return;
+    warned30.delete(id); warned120.delete(id);
     await supabaseClient.from("timers")
-      .update({ end_time: endTime, updated_at: new Date().toISOString() })
+      .update({ end_time: Date.now() + timer.duration_sec * 1000, updated_at: new Date().toISOString() })
       .eq("id", id);
     logHistory("Круг таймера", timer.name);
   }
@@ -560,55 +512,43 @@ function initApp(doc) {
   async function loadTimers() {
     const { data, error } = await supabaseClient.from("timers").select("*").order("id");
     if (error) {
-      console.error("Ошибка загрузки таймеров:", error);
       const container = doc.getElementById("timer-list");
-      if (container) container.innerHTML =
-        "<p style='color:#f44336'>Ошибка подключения к Supabase (timers).</p>";
+      if (container) container.innerHTML = "<p style='color:#f44336'>Ошибка Supabase (timers).</p>";
       return;
     }
-    timers = data || [];
-    built = false;
-    buildTimers();
+    timers = data || []; built = false; buildTimers();
   }
 
   async function loadPlayers() {
     const { data, error } = await supabaseClient.from("players").select("*").order("id");
     if (error) {
-      console.error("Ошибка загрузки игроков:", error);
       const container = doc.getElementById("players-list");
-      if (container) container.innerHTML =
-        "<p style='color:#f44336'>Ошибка подключения к Supabase (players).</p>";
+      if (container) container.innerHTML = "<p style='color:#f44336'>Ошибка Supabase (players).</p>";
       return;
     }
-    players = data || [];
-    buildPlayers();
+    players = data || []; buildPlayers();
   }
 
   async function loadHistory() {
     const { data, error } = await supabaseClient.from("history")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(50);
+      .select("*").order("created_at", { ascending: false }).limit(50);
     if (error) {
-      console.error("Ошибка загрузки истории:", error);
       const container = doc.getElementById("history-list");
-      if (container) container.innerHTML =
-        "<p style='color:#f44336'>Ошибка подключения к Supabase (history).</p>";
+      if (container) container.innerHTML = "<p style='color:#f44336'>Ошибка Supabase (history).</p>";
       return;
     }
-    history = data || [];
-    buildHistory();
+    history = data || []; buildHistory();
   }
 
   async function addPlayer() {
-    const { error } = await supabaseClient.from("players").insert({
-      name: "Новый игрок",
-      simple_ls: 0,
-      hard_ls: 0,
-      top_ls: 0
-    });
+    const { data, error } = await supabaseClient.from("players").insert({
+      name: "Новый игрок", simple_ls: 0, hard_ls: 0, top_ls: 0
+    }).select();
     if (error) console.error("Ошибка добавления игрока:", error);
-    else logHistory("Добавил игрока");
+    else {
+      const newName = (data && data[0] && data[0].name) ? data[0].name : "Новый игрок";
+      logHistory("Добавился новый игрок", newName);
+    }
   }
 
   async function removePlayer(id) {
@@ -622,60 +562,56 @@ function initApp(doc) {
     const p = players.find(x => x.id === id);
     const oldName = p ? p.name : "";
     const { error } = await supabaseClient.from("players")
-      .update({ name, updated_at: new Date().toISOString() })
-      .eq("id", id);
+      .update({ name, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) console.error("Ошибка переименования:", error);
     else logHistory("Переименовал игрока", `${oldName} → ${name}`);
   }
 
   async function changeLS(id, type, delta) {
-    const player = players.find(p => p.id === id);
-    if (!player) return;
+    const player = players.find(p => p.id === id); if (!player) return;
     const newVal = Math.max(0, (player[type] || 0) + delta);
     const { error } = await supabaseClient.from("players")
-      .update({ [type]: newVal, updated_at: new Date().toISOString() })
-      .eq("id", id);
+      .update({ [type]: newVal, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) console.error("Ошибка изменения ЛС:", error);
     else {
-      const typeNames = {
-        simple_ls: "Простой ЛС",
-        hard_ls: "Хай ЛС",
-        top_ls: "Топ ЛС"
-      };
+      const typeNames = { simple_ls: "Простой ЛС", hard_ls: "Хай ЛС", top_ls: "Топ ЛС" };
       logHistory(`${delta > 0 ? "Добавил" : "Убрал"} ${typeNames[type] || type}`, `${player.name}: ${newVal}`);
     }
   }
 
+  // Записать дроп на 3 выбранных человек
+  async function logDrop() {
+    const sel1 = doc.getElementById("drop-p1");
+    const sel2 = doc.getElementById("drop-p2");
+    const sel3 = doc.getElementById("drop-p3");
+    if (!sel1 || !sel2 || !sel3) return;
+    const ids = [sel1.value, sel2.value, sel3.value].filter(Boolean);
+    if (ids.length < 3) {
+      alert("Нужно выбрать 3 игроков (или добавь игроков в список).");
+      return;
+    }
+    const names = ids.map(id => {
+      const p = players.find(x => String(x.id) === String(id));
+      return p ? p.name : "—";
+    });
+    await logHistory("Дроп делим на 3 человека", names.join(", "));
+  }
+
   function subscribe() {
     channel = supabaseClient.channel("all-changes-" + Math.random().toString(36).slice(2))
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "timers" },
-        () => { loadTimers(); }
-      )
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "players" },
-        () => { loadPlayers(); }
-      )
-      .on("postgres_changes",
-        { event: "*", schema: "public", table: "history" },
-        () => { loadHistory(); }
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => { loadTimers(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => { loadPlayers(); })
+      .on("postgres_changes", { event: "*", schema: "public", table: "history" }, () => { loadHistory(); })
       .subscribe((status) => {
         const el = doc.getElementById("conn-status");
         if (!el) return;
-        if (status === "SUBSCRIBED") {
-          el.textContent = "🟢 Онлайн";
-          el.style.color = "#4CAF50";
-        } else {
-          el.textContent = "🟡 Подключение…";
-          el.style.color = "#FF9800";
-        }
+        if (status === "SUBSCRIBED") { el.textContent = "🟢 Онлайн"; el.style.color = "#4CAF50"; }
+        else { el.textContent = "🟡 Подключение…"; el.style.color = "#FF9800"; }
       });
   }
 
   doc.body.addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
+    const btn = e.target.closest("button"); if (!btn) return;
 
     if (btn.dataset.action) {
       const id = Number(btn.dataset.id);
@@ -684,7 +620,6 @@ function initApp(doc) {
       if (btn.dataset.action === "reset") resetTimer(id);
       return;
     }
-
     if (btn.dataset.lsAction) {
       const id = Number(btn.dataset.id);
       const type = btn.dataset.lsType;
@@ -692,16 +627,9 @@ function initApp(doc) {
       changeLS(id, type, delta);
       return;
     }
-
-    if (btn.dataset.removePlayer) {
-      removePlayer(Number(btn.dataset.removePlayer));
-      return;
-    }
-
-    if (btn.id === "add-player-btn") {
-      addPlayer();
-      return;
-    }
+    if (btn.dataset.removePlayer) { removePlayer(Number(btn.dataset.removePlayer)); return; }
+    if (btn.id === "add-player-btn") { addPlayer(); return; }
+    if (btn.id === "drop-confirm-btn") { logDrop(); return; }
   });
 
   doc.body.addEventListener("change", (e) => {
@@ -718,44 +646,30 @@ function initApp(doc) {
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers()
-    .then(() => loadPlayers())
-    .then(() => loadHistory())
-    .then(() => subscribe());
+  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => subscribe());
 }
 
-if (document.getElementById("timer-list")) {
-  initApp(document);
-}
+if (document.getElementById("timer-list")) initApp(document);
 
 document.getElementById("pip-btn").addEventListener("click", async () => {
   try {
     if ('documentPictureInPicture' in window) {
-      const pipWindow = await window.documentPictureInPicture.requestWindow({
-        width: 560, height: 460
-      });
+      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 560, height: 460 });
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
       pipWindow.document.body.innerHTML = `
         <div id="timer-list">Загрузка…</div>
         <div id="players-list"></div>
         <div id="history-list" class="history-list"></div>
-        <div class="status-bar">
-          <span id="conn-status">Подключение…</span>
-          <span id="clock"></span>
-        </div>
+        <div class="status-bar"><span id="conn-status">Подключение…</span><span id="clock"></span></div>
       `;
       pipWindow.document.body.classList.add("overlay-mode");
       initApp(pipWindow.document);
       return;
     }
-    window.open(
-      window.location.pathname + '?overlay=1',
-      'MobTimersOverlay',
-      'width=560,height=500,menubar=no,toolbar=no,location=no,status=no'
-    );
+    window.open(window.location.pathname + '?overlay=1', 'MobTimersOverlay',
+      'width=560,height=500,menubar=no,toolbar=no,location=no,status=no');
   } catch (e) {
-    console.error("Ошибка PiP:", e);
     alert("Не удалось открыть плавающее окно. Попробуйте Chrome или Edge последней версии.");
   }
 });
