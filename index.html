@@ -33,17 +33,6 @@
 
   #main-app { display: none; }
 
-  .online-bar {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    background: #2a2a2a; border-radius: 8px; padding: 10px 14px;
-    margin-bottom: 14px; font-size: 0.9rem;
-  }
-  .online-bar .online-count { color: #4CAF50; font-weight: 700; }
-  .online-player {
-    background: #333; border-radius: 12px; padding: 2px 10px;
-    color: #eee; font-size: 0.85rem;
-  }
-
   .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
   .toolbar button {
     background: #333; color: #eee; border: 1px solid #555;
@@ -145,8 +134,7 @@
   body.overlay-mode h1,
   body.overlay-mode h2,
   body.overlay-mode .tabs,
-  body.overlay-mode .drop-box,
-  body.overlay-mode .online-bar { display: none; }
+  body.overlay-mode .drop-box { display: none; }
   body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
   body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
@@ -181,16 +169,8 @@
   <div class="tab-content active" id="tab-timers">
     <h2>Таймеры респавна</h2>
     <div id="timer-list">Загрузка…</div>
-  </div>
 
-  <div class="tab-content" id="tab-players">
     <h2>Игроки и ЛС</h2>
-
-    <div class="online-bar">
-      <span class="online-count" id="online-count">🟢 Онлайн: 0</span>
-      <span id="online-list"></span>
-    </div>
-
     <div class="toolbar">
       <button id="add-player-btn">+ Добавить игрока</button>
     </div>
@@ -230,7 +210,6 @@ let built = false;
 let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
-let heartbeatTimer = null;
 
 function getDeviceId() {
   let id = localStorage.getItem("mob_device_id");
@@ -252,7 +231,6 @@ async function tryLogin() {
   if (!nick) { loginErr.textContent = "Введи ник"; return; }
 
   const deviceId = getDeviceId();
-
   const { data, error } = await supabaseClient
     .from("online")
     .select("nick, device_id")
@@ -610,28 +588,11 @@ async function registerOnline() {
   } catch (e) { console.error("online upsert:", e); }
 }
 
-async function loadOnline() {
-  try {
-    const twoMinAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
-    const { data, error } = await supabaseClient.from("online")
-      .select("nick").gte("last_seen", twoMinAgo);
-    if (error) return;
-    const nicks = (data || []).map(x => x.nick).filter(Boolean);
-    const countEl = document.getElementById("online-count");
-    const listEl = document.getElementById("online-list");
-    if (countEl) countEl.textContent = `🟢 Онлайн: ${nicks.length}`;
-    if (listEl) listEl.innerHTML = nicks.map(n =>
-      `<span class="online-player">${escapeHtml(n)}</span>`
-    ).join(" ");
-  } catch (e) {}
-}
-
 function subscribe() {
   channel = supabaseClient.channel("all-changes-" + Math.random().toString(36).slice(2))
     .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadTimers())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => loadPlayers())
     .on("postgres_changes", { event: "*", schema: "public", table: "history" }, () => loadHistory())
-    .on("postgres_changes", { event: "*", schema: "public", table: "online" }, () => loadOnline())
     .subscribe((status) => {
       const el = document.getElementById("conn-status");
       if (!el) return;
@@ -690,14 +651,9 @@ function initAppAfterLogin() {
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => {
-    subscribe();
-    loadOnline();
-    heartbeatTimer = setInterval(registerOnline, 30000);
-  });
+  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => subscribe());
 }
 
-// ===== PiP: только таймеры, без ников =====
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
