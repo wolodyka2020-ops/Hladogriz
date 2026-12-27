@@ -532,14 +532,18 @@ async function loadHistory() {
   history = data || []; buildHistory();
 }
 
+// Добавление игрока + мгновенная запись в историю
 async function addPlayer() {
   const { data, error } = await supabaseClient.from("players").insert({
     name: "Новый игрок", simple_ls: 0, hard_ls: 0, top_ls: 0
   }).select();
-  if (!error) {
-    const newName = (data && data[0] && data[0].name) ? data[0].name : "Новый игрок";
-    logHistory("Добавился новый игрок", newName);
-  }
+
+  if (error) { console.error("Ошибка добавления игрока:", error); return; }
+
+  const newName = (data && data[0] && data[0].name) ? data[0].name : "Новый игрок";
+  await logHistory("Добавился новый игрок", newName);
+  await loadPlayers();
+  await loadHistory();
 }
 
 async function removePlayer(id) {
@@ -568,15 +572,16 @@ async function changeLS(id, type, delta) {
 }
 
 async function logDrop() {
-  const sel1 = document.getElementById("drop-p1");
-  const sel2 = document.getElementById("drop-p2");
-  const sel3 = document.getElementById("drop-p3");
-  const ids = [sel1.value, sel2.value, sel3.value].filter(Boolean);
-  if (ids.length < 3) { alert("Нужно выбрать 3 игроков."); return; }
-  const names = ids.map(id => {
-    const p = players.find(x => String(x.id) === String(id));
-    return p ? p.name : "—";
-  });
+  const names = (players.length <= 3)
+    ? players.map(p => p.name)
+    : (() => {
+        const sels = [document.getElementById("drop-p1"), document.getElementById("drop-p2"), document.getElementById("drop-p3")];
+        const chosen = sels.map(s => s && s.value).filter(Boolean);
+        const chosenNames = chosen.map(id => (players.find(p => String(p.id) === String(id)) || {}).name).filter(Boolean);
+        return chosenNames.length === 3 ? chosenNames : players.slice(0, 3).map(p => p.name);
+      })();
+
+  if (!names.length) { alert("Нет игроков для записи дропа."); return; }
   await logHistory("Дроп делим на 3 человека", names.join(", "));
 }
 
@@ -658,7 +663,6 @@ function initAppAfterLogin() {
   loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => subscribe());
 }
 
-// ===== PiP с таймерами + дроп + таблица игроков =====
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
@@ -799,15 +803,16 @@ function startPiP(doc) {
     const btn = e.target.closest("button"); if (!btn) return;
 
     if (btn.id === "drop-confirm-btn") {
-      const sel1 = doc.getElementById("drop-p1");
-      const sel2 = doc.getElementById("drop-p2");
-      const sel3 = doc.getElementById("drop-p3");
-      const ids = [sel1.value, sel2.value, sel3.value].filter(Boolean);
-      if (ids.length < 3) { alert("Нужно выбрать 3 игроков."); return; }
-      const names = ids.map(id => {
-        const p = pPlayers.find(x => String(x.id) === String(id));
-        return p ? p.name : "—";
-      });
+      const names = (pPlayers.length <= 3)
+        ? pPlayers.map(p => p.name)
+        : (() => {
+            const sels = [doc.getElementById("drop-p1"), doc.getElementById("drop-p2"), doc.getElementById("drop-p3")];
+            const chosen = sels.map(s => s && s.value).filter(Boolean);
+            const chosenNames = chosen.map(id => (pPlayers.find(p => String(p.id) === String(id)) || {}).name).filter(Boolean);
+            return chosenNames.length === 3 ? chosenNames : pPlayers.slice(0, 3).map(p => p.name);
+          })();
+
+      if (!names.length) { alert("Нет игроков для записи дропа."); return; }
       await logPiP("Дроп делим на 3 человека", names.join(", "));
       return;
     }
