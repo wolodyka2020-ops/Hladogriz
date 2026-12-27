@@ -129,21 +129,26 @@
   .history-who { color: #4CAF50; font-weight: 600; }
   .history-action { color: #ccc; }
 
-  body.overlay-mode { padding: 8px; background: rgba(30, 30, 30, 0.95); }
+  body.overlay-mode { padding: 6px; background: rgba(30, 30, 30, 0.95); }
   body.overlay-mode .toolbar,
   body.overlay-mode h1,
   body.overlay-mode h2,
   body.overlay-mode .tabs { display: none; }
-  body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
-  body.overlay-mode .timer-name { font-size: 0.85rem; }
-  body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
-  body.overlay-mode button { padding: 4px 8px; font-size: 0.8rem; }
-  body.overlay-mode .status-bar { font-size: 0.7rem; }
-  body.overlay-mode .players-table th, body.overlay-mode .players-table td { padding: 4px 6px; font-size: 0.8rem; }
-  body.overlay-mode .player-name-input { font-size: 0.8rem; padding: 2px 4px; }
-  body.overlay-mode .drop-box { padding: 8px; margin: 8px 0; }
-  body.overlay-mode .drop-box h3 { font-size: 0.85rem; }
-  body.overlay-mode .drop-select { padding: 3px 6px; font-size: 0.8rem; }
+  body.overlay-mode .timer-row { padding: 3px 6px; margin-bottom: 4px; gap: 4px; border-left-width: 4px; }
+  body.overlay-mode .timer-name { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.overlay-mode .timer-time { font-size: 0.85rem; min-width: 62px; }
+  body.overlay-mode button { padding: 2px 5px; font-size: 0.7rem; border-radius: 4px; }
+  body.overlay-mode .status-bar { font-size: 0.65rem; margin-top: 6px; }
+  body.overlay-mode .players-table th, body.overlay-mode .players-table td { padding: 2px 3px; font-size: 0.68rem; }
+  body.overlay-mode .player-name-input { font-size: 0.68rem; padding: 1px 3px; }
+  body.overlay-mode .ls-count { font-size: 0.68rem; min-width: 16px; }
+  body.overlay-mode .ls-controls { gap: 2px; }
+  body.overlay-mode .btn-plus, body.overlay-mode .btn-minus { padding: 1px 4px; font-size: 0.65rem; }
+  body.overlay-mode .drop-box { padding: 5px; margin: 5px 0; gap: 4px; }
+  body.overlay-mode .drop-box h3 { font-size: 0.7rem; }
+  body.overlay-mode .drop-row { gap: 4px; }
+  body.overlay-mode .drop-select { padding: 1px 4px; font-size: 0.68rem; }
+  body.overlay-mode .btn-drop { padding: 2px 6px; font-size: 0.7rem; }
 </style>
 </head>
 <body>
@@ -371,9 +376,9 @@ function buildTimers() {
       <div class="timer-row ${getRespClass(t.name)}" data-id="${t.id}">
         <span class="timer-name">${escapeHtml(t.name)}</span>
         <span class="timer-time ${cls}">${text}</span>
-        <button class="btn-start" data-action="start" data-id="${t.id}">▶ Пуск</button>
-        <button class="btn-cycle" data-action="cycle" data-id="${t.id}">🔄 Круг</button>
-        <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲ Сброс</button>
+        <button class="btn-start" data-action="start" data-id="${t.id}">▶</button>
+        <button class="btn-cycle" data-action="cycle" data-id="${t.id}">🔄</button>
+        <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲</button>
       </div>
     `;
   }).join("");
@@ -570,7 +575,6 @@ async function changeLS(id, type, delta) {
   }
 }
 
-// Формируем строку дропа с ЛС для каждого из 3 игроков
 function buildDropDetails(list) {
   return list.slice(0, 3).map(p =>
     `${p.name} (Простой:${p.simple_ls || 0}, Хай:${p.hard_ls || 0}, Топ:${p.top_ls || 0})`
@@ -673,7 +677,7 @@ function initAppAfterLogin() {
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
-      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 760, height: 560 });
+      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 450, height: 350 });
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
       pipWindow.document.body.innerHTML = `
@@ -695,7 +699,7 @@ async function openPiP() {
       return;
     }
     window.open(window.location.pathname + '?overlay=1', 'MobTimersOverlay',
-      'width=760,height=600,menubar=no,toolbar=no,location=no,status=no');
+      'width=450,height=350,menubar=no,toolbar=no,location=no,status=no');
   } catch (e) {
     console.error("Ошибка PiP:", e);
     alert("Не удалось открыть плавающее окно. Попробуйте Chrome или Edge последней версии.");
