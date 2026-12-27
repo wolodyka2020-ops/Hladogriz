@@ -532,7 +532,6 @@ async function loadHistory() {
   history = data || []; buildHistory();
 }
 
-// Добавление игрока + мгновенная запись в историю
 async function addPlayer() {
   const { data, error } = await supabaseClient.from("players").insert({
     name: "Новый игрок", simple_ls: 0, hard_ls: 0, top_ls: 0
@@ -571,18 +570,26 @@ async function changeLS(id, type, delta) {
   }
 }
 
-async function logDrop() {
-  const names = (players.length <= 3)
-    ? players.map(p => p.name)
-    : (() => {
-        const sels = [document.getElementById("drop-p1"), document.getElementById("drop-p2"), document.getElementById("drop-p3")];
-        const chosen = sels.map(s => s && s.value).filter(Boolean);
-        const chosenNames = chosen.map(id => (players.find(p => String(p.id) === String(id)) || {}).name).filter(Boolean);
-        return chosenNames.length === 3 ? chosenNames : players.slice(0, 3).map(p => p.name);
-      })();
+// Формируем строку дропа с ЛС для каждого из 3 игроков
+function buildDropDetails(list) {
+  return list.slice(0, 3).map(p =>
+    `${p.name} (Простой:${p.simple_ls || 0}, Хай:${p.hard_ls || 0}, Топ:${p.top_ls || 0})`
+  ).join("; ");
+}
 
-  if (!names.length) { alert("Нет игроков для записи дропа."); return; }
-  await logHistory("Дроп делим на 3 человека", names.join(", "));
+async function logDrop() {
+  let chosen = [];
+  if (players.length <= 3) {
+    chosen = players;
+  } else {
+    const sels = [document.getElementById("drop-p1"), document.getElementById("drop-p2"), document.getElementById("drop-p3")];
+    const ids = sels.map(s => s && s.value).filter(Boolean);
+    chosen = ids.map(id => players.find(p => String(p.id) === String(id))).filter(Boolean);
+    if (chosen.length < 3) chosen = players.slice(0, 3);
+  }
+
+  if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
+  await logHistory("Дроп делим на 3 человека", buildDropDetails(chosen));
 }
 
 async function registerOnline() {
@@ -803,17 +810,17 @@ function startPiP(doc) {
     const btn = e.target.closest("button"); if (!btn) return;
 
     if (btn.id === "drop-confirm-btn") {
-      const names = (pPlayers.length <= 3)
-        ? pPlayers.map(p => p.name)
-        : (() => {
-            const sels = [doc.getElementById("drop-p1"), doc.getElementById("drop-p2"), doc.getElementById("drop-p3")];
-            const chosen = sels.map(s => s && s.value).filter(Boolean);
-            const chosenNames = chosen.map(id => (pPlayers.find(p => String(p.id) === String(id)) || {}).name).filter(Boolean);
-            return chosenNames.length === 3 ? chosenNames : pPlayers.slice(0, 3).map(p => p.name);
-          })();
-
-      if (!names.length) { alert("Нет игроков для записи дропа."); return; }
-      await logPiP("Дроп делим на 3 человека", names.join(", "));
+      let chosen = [];
+      if (pPlayers.length <= 3) {
+        chosen = pPlayers;
+      } else {
+        const sels = [doc.getElementById("drop-p1"), doc.getElementById("drop-p2"), doc.getElementById("drop-p3")];
+        const ids = sels.map(s => s && s.value).filter(Boolean);
+        chosen = ids.map(id => pPlayers.find(p => String(p.id) === String(id))).filter(Boolean);
+        if (chosen.length < 3) chosen = pPlayers.slice(0, 3);
+      }
+      if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
+      await logPiP("Дроп делим на 3 человека", buildDropDetails(chosen));
       return;
     }
 
