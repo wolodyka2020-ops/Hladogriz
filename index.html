@@ -100,19 +100,27 @@ function initApp(doc) {
     return audioCtx;
   }
 
-  // Голосовая фраза "Погнали нахуй" через speechSynthesis
-  function playVoiceGo() {
+  function getSpotType(name) {
+    if (!name) return "other";
+    const n = name.toLowerCase();
+    if (n.includes("топ спот")) return "top";
+    if (n.includes("туда сюда")) return "mid";
+    if (n.includes("долина")) return "val";
+    return "other";
+  }
+
+  // Голос: "Топ спот, погнали нахуй!" / "Туда сюда, погнали нахуй!" / "Долина, погнали нахуй!"
+  function playVoiceGo(spotName) {
     try {
       const synth = window.speechSynthesis;
       if (!synth) return;
-      // Отменяем предыдущие, если есть
       synth.cancel();
-      const utter = new SpeechSynthesisUtterance("Погнали нахуй!");
+      const phrase = `${spotName} — погнали нахуй!`;
+      const utter = new SpeechSynthesisUtterance(phrase);
       utter.lang = "ru-RU";
-      utter.rate = 1.1;
+      utter.rate = 1.05;
       utter.pitch = 1.0;
       utter.volume = 1.0;
-      // Пытаемся выбрать русский голос, если доступен
       const voices = synth.getVoices();
       const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru"));
       if (ruVoice) utter.voice = ruVoice;
@@ -122,7 +130,7 @@ function initApp(doc) {
     }
   }
 
-  // Звук за 30 секунд — двойной синус
+  // Звук за 30 секунд — двойной писк
   function playAlarm30sec() {
     try {
       const ctx = ensureAudio();
@@ -143,6 +151,16 @@ function initApp(doc) {
     } catch (e) {
       console.error("Звук 30 сек не сработал:", e);
     }
+  }
+
+  // Чистое имя спота для озвучки
+  function getSpotLabel(name) {
+    if (!name) return "Спот";
+    const n = name.toLowerCase();
+    if (n.includes("топ спот")) return "Топ спот";
+    if (n.includes("туда сюда")) return "Туда сюда";
+    if (n.includes("долина")) return "Долина";
+    return name;
   }
 
   function formatTime(sec) {
@@ -166,11 +184,10 @@ function initApp(doc) {
   }
 
   function getRespClass(name) {
-    if (!name) return "";
-    const n = name.toLowerCase();
-    if (n.includes("топ спот")) return "resp-top";
-    if (n.includes("туда сюда")) return "resp-mid";
-    if (n.includes("долина")) return "resp-val";
+    const spot = getSpotType(name);
+    if (spot === "top") return "resp-top";
+    if (spot === "mid") return "resp-mid";
+    if (spot === "val") return "resp-val";
     return "";
   }
 
@@ -220,7 +237,7 @@ function initApp(doc) {
         if (remaining <= 120 && remaining > 30) {
           if (!warned120.has(t.id)) {
             warned120.add(t.id);
-            playVoiceGo();
+            playVoiceGo(getSpotLabel(t.name));
           }
         }
         if (remaining <= 30 && remaining > 0) {
