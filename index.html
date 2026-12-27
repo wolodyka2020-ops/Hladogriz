@@ -694,6 +694,7 @@ function initAppAfterLogin() {
   });
 }
 
+// ===== PiP с полной синхронизацией и историей =====
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
@@ -752,15 +753,31 @@ function startPiP(doc) {
     pBuilt = true;
   }
 
+  async function logPiP(action, details) {
+    try {
+      await supabasePiP.from("history").insert({
+        who: currentNick || "Без ника",
+        action,
+        details
+      });
+    } catch (e) { console.error("Ошибка истории PiP:", e); }
+  }
+
   doc.body.addEventListener("click", async (e) => {
     const btn = e.target.closest("button"); if (!btn) return;
     const id = Number(btn.dataset.id); if (!id) return;
     const t = pTimers.find(x => x.id === id); if (!t) return;
 
     if (btn.dataset.action === "start" || btn.dataset.action === "cycle") {
-      await supabasePiP.from("timers").update({ end_time: Date.now() + t.duration_sec * 1000, updated_at: new Date().toISOString() }).eq("id", id);
+      await supabasePiP.from("timers")
+        .update({ end_time: Date.now() + t.duration_sec * 1000, updated_at: new Date().toISOString() })
+        .eq("id", id);
+      logPiP(btn.dataset.action === "start" ? "Пуск таймера" : "Круг таймера", t.name);
     } else if (btn.dataset.action === "reset") {
-      await supabasePiP.from("timers").update({ end_time: null, updated_at: new Date().toISOString() }).eq("id", id);
+      await supabasePiP.from("timers")
+        .update({ end_time: null, updated_at: new Date().toISOString() })
+        .eq("id", id);
+      logPiP("Сброс таймера", t.name);
     }
   });
 
@@ -788,13 +805,17 @@ function startPiP(doc) {
 
   supabasePiP.channel("pip-" + Math.random().toString(36).slice(2))
     .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadP())
-    .subscribe();
+    .subscribe((status) => {
+      const el = doc.getElementById("conn-status");
+      if (!el) return;
+      if (status === "SUBSCRIBED") { el.textContent = "🟢 Онлайн"; el.style.color = "#4CAF50"; }
+      else { el.textContent = "🟡 Подключение…"; el.style.color = "#FF9800"; }
+    });
 
   loadP();
 }
 
 if (new URLSearchParams(window.location.search).get('overlay') === '1') {
-  // Отдельное окно ?overlay=1 — просто показываем приложение без логина
   document.getElementById("login-screen").style.display = "none";
   document.getElementById("main-app").style.display = "block";
   document.body.classList.add("overlay-mode");
