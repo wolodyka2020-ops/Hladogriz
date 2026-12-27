@@ -29,7 +29,7 @@
     padding: 12px 28px; border-radius: 8px; font-size: 1.05rem;
     font-weight: 700; cursor: pointer;
   }
-  #login-screen .err { color: #f44336; font-size: 0.9rem; min-height: 20px; text-align: center; max-width: 300px; }
+  #login-screen .err { color: #f44336; font-size: 0.9rem; min-height: 20px; text-align: center; max-width: 340px; }
 
   #main-app { display: none; }
 
@@ -229,8 +229,8 @@ let built = false;
 let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
+let heartbeatTimer = null;
 
-// Уникальный ID устройства (браузера) — чтобы ник нельзя было просто сменить
 function getDeviceId() {
   let id = localStorage.getItem("mob_device_id");
   if (!id) {
@@ -252,7 +252,6 @@ async function tryLogin() {
 
   const deviceId = getDeviceId();
 
-  // Проверяем, не закреплён ли уже этот deviceId за другим ником
   const { data, error } = await supabaseClient
     .from("online")
     .select("nick, device_id")
@@ -270,7 +269,6 @@ async function tryLogin() {
     return;
   }
 
-  // Всё ок — входим
   currentNick = nick;
   try { localStorage.setItem("mob_who", nick); } catch (e) {}
   loginScreen.style.display = "none";
@@ -289,7 +287,6 @@ try {
   if (saved) loginNick.value = saved;
 } catch (e) {}
 
-// ===== Вспомогательные =====
 function ensureAudio() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   if (audioCtx.state === "suspended") audioCtx.resume();
@@ -600,7 +597,6 @@ async function logDrop() {
   await logHistory("Дроп делим на 3 человека", names.join(", "));
 }
 
-// ===== Онлайн =====
 async function registerOnline() {
   if (!currentNick) return;
   const deviceId = getDeviceId();
@@ -608,7 +604,6 @@ async function registerOnline() {
     await supabaseClient.from("online").upsert({
       device_id: deviceId,
       nick: currentNick,
-      ip: null,
       last_seen: new Date().toISOString()
     }, { onConflict: "device_id" });
   } catch (e) { console.error("online upsert:", e); }
@@ -647,4 +642,165 @@ function initAppAfterLogin() {
   const tabContents = document.querySelectorAll(".tab-content");
   tabButtons.forEach(btn => {
     btn.addEventListener("click", () => {
-      tabButtons.forEach(b => b.classList.remove("active
+      tabButtons.forEach(b => b.classList.remove("active"));
+      tabContents.forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+      const content = document.getElementById("tab-" + btn.dataset.tab);
+      if (content) content.classList.add("active");
+    });
+  });
+
+  document.body.addEventListener("click", (e) => {
+    const btn = e.target.closest("button"); if (!btn) return;
+
+    if (btn.dataset.action) {
+      const id = Number(btn.dataset.id);
+      if (btn.dataset.action === "start") startTimer(id);
+      if (btn.dataset.action === "cycle") cycleTimer(id);
+      if (btn.dataset.action === "reset") resetTimer(id);
+      return;
+    }
+    if (btn.dataset.lsAction) {
+      const id = Number(btn.dataset.id);
+      const type = btn.dataset.lsType;
+      const delta = btn.dataset.lsAction === "plus" ? 1 : -1;
+      changeLS(id, type, delta);
+      return;
+    }
+    if (btn.dataset.removePlayer) { removePlayer(Number(btn.dataset.removePlayer)); return; }
+    if (btn.id === "add-player-btn") { addPlayer(); return; }
+    if (btn.id === "drop-confirm-btn") { logDrop(); return; }
+    if (btn.id === "pip-btn") { openPiP(); return; }
+  });
+
+  document.body.addEventListener("change", (e) => {
+    const input = e.target.closest(".player-name-input");
+    if (!input) return;
+    const id = Number(input.dataset.nameId);
+    const name = input.value.trim() || "Без имени";
+    updatePlayerName(id, name);
+  });
+
+  setInterval(() => {
+    updateTimes();
+    const clock = document.getElementById("clock");
+    if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
+  }, 500);
+
+  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => {
+    subscribe();
+    loadOnline();
+    heartbeatTimer = setInterval(registerOnline, 30000);
+  });
+}
+
+async function openPiP() {
+  try {
+    if ('documentPictureInPicture' in window) {
+      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 560, height: 460 });
+      const styles = document.querySelector('style');
+      if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
+      pipWindow.document.body.innerHTML = `
+        <div id="timer-list">Загрузка…</div>
+        <div class="status-bar"><span id="conn-status">Подключение…</span><span id="clock"></span></div>
+      `;
+      pipWindow.document.body.classList.add("overlay-mode");
+      startPiP(pipWindow.document);
+      return;
+    }
+    window.open(window.location.pathname + '?overlay=1', 'MobTimersOverlay',
+      'width=560,height=500,menubar=no,toolbar=no,location=no,status=no');
+  } catch (e) {
+    console.error("Ошибка PiP:", e);
+    alert("Не удалось открыть плавающее окно. Попробуйте Chrome или Edge последней версии.");
+  }
+}
+
+function startPiP(doc) {
+  const supabasePiP = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  let pTimers = [];
+  let pBuilt = false;
+
+  async function loadP() {
+    const { data } = await supabasePiP.from("timers").select("*").order("id");
+    pTimers = data || []; pBuilt = false;
+    buildP();
+  }
+
+  function buildP() {
+    const container = doc.getElementById("timer-list");
+    if (!container) return;
+    if (!pTimers.length) { container.innerHTML = "<p style='color:#888'>Нет таймеров</p>"; pBuilt = true; return; }
+    container.innerHTML = pTimers.map(t => {
+      const remaining = getRemaining(t);
+      let cls = "idle", text = formatTime(t.duration_sec);
+      if (t.end_time) {
+        if (remaining <= 0) { cls = "ready"; text = "ГОТОВ!"; }
+        else if (remaining <= 30) { cls = "warning"; text = formatTime(remaining); }
+        else { cls = "running"; text = formatTime(remaining); }
+      }
+      return `
+        <div class="timer-row ${getRespClass(t.name)}" data-id="${t.id}">
+          <span class="timer-name">${escapeHtml(t.name)}</span>
+          <span class="timer-time ${cls}">${text}</span>
+          <button class="btn-start" data-action="start" data-id="${t.id}">▶</button>
+          <button class="btn-cycle" data-action="cycle" data-id="${t.id}">🔄</button>
+          <button class="btn-reset" data-action="reset" data-id="${t.id}">⟲</button>
+        </div>
+      `;
+    }).join("");
+    pBuilt = true;
+  }
+
+  doc.body.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    const id = Number(btn.dataset.id); if (!id) return;
+    const t = pTimers.find(x => x.id === id); if (!t) return;
+
+    if (btn.dataset.action === "start" || btn.dataset.action === "cycle") {
+      await supabasePiP.from("timers").update({ end_time: Date.now() + t.duration_sec * 1000, updated_at: new Date().toISOString() }).eq("id", id);
+    } else if (btn.dataset.action === "reset") {
+      await supabasePiP.from("timers").update({ end_time: null, updated_at: new Date().toISOString() }).eq("id", id);
+    }
+  });
+
+  setInterval(() => {
+    if (!pBuilt) { buildP(); return; }
+    const container = doc.getElementById("timer-list");
+    if (!container) return;
+    pTimers.forEach(t => {
+      const row = container.querySelector(`.timer-row[data-id="${t.id}"]`);
+      if (!row) return;
+      const timeEl = row.querySelector(".timer-time"); if (!timeEl) return;
+      const remaining = getRemaining(t);
+      if (t.end_time) {
+        if (remaining <= 0) { timeEl.textContent = "ГОТОВ!"; timeEl.className = "timer-time ready"; }
+        else if (remaining <= 30) { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time warning"; }
+        else { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time running"; }
+      } else {
+        timeEl.textContent = formatTime(t.duration_sec);
+        timeEl.className = "timer-time idle";
+      }
+    });
+    const clock = doc.getElementById("clock");
+    if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
+  }, 500);
+
+  supabasePiP.channel("pip-" + Math.random().toString(36).slice(2))
+    .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadP())
+    .subscribe();
+
+  loadP();
+}
+
+if (new URLSearchParams(window.location.search).get('overlay') === '1') {
+  // Отдельное окно ?overlay=1 — просто показываем приложение без логина
+  document.getElementById("login-screen").style.display = "none";
+  document.getElementById("main-app").style.display = "block";
+  document.body.classList.add("overlay-mode");
+  currentNick = "overlay";
+  initAppAfterLogin();
+}
+</script>
+</body>
+</html>
