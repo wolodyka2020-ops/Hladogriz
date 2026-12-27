@@ -167,11 +167,6 @@
 <div id="main-app">
   <h1>⏱ Mob Timers</h1>
 
-  <div class="online-bar">
-    <span class="online-count" id="online-count">🟢 Онлайн: 0</span>
-    <span id="online-list"></span>
-  </div>
-
   <div class="toolbar">
     <button id="pip-btn">📌 Поверх окон</button>
     <span style="color:#aaa; font-size:0.85rem; align-self:center">Я: <b id="my-nick-display"></b></span>
@@ -190,6 +185,12 @@
 
   <div class="tab-content" id="tab-players">
     <h2>Игроки и ЛС</h2>
+
+    <div class="online-bar">
+      <span class="online-count" id="online-count">🟢 Онлайн: 0</span>
+      <span id="online-list"></span>
+    </div>
+
     <div class="toolbar">
       <button id="add-player-btn">+ Добавить игрока</button>
     </div>
@@ -616,8 +617,10 @@ async function loadOnline() {
       .select("nick").gte("last_seen", twoMinAgo);
     if (error) return;
     const nicks = (data || []).map(x => x.nick).filter(Boolean);
-    document.getElementById("online-count").textContent = `🟢 Онлайн: ${nicks.length}`;
-    document.getElementById("online-list").innerHTML = nicks.map(n =>
+    const countEl = document.getElementById("online-count");
+    const listEl = document.getElementById("online-list");
+    if (countEl) countEl.textContent = `🟢 Онлайн: ${nicks.length}`;
+    if (listEl) listEl.innerHTML = nicks.map(n =>
       `<span class="online-player">${escapeHtml(n)}</span>`
     ).join(" ");
   } catch (e) {}
@@ -694,7 +697,7 @@ function initAppAfterLogin() {
   });
 }
 
-// ===== PiP с полной синхронизацией и историей =====
+// ===== PiP: только таймеры, без ников =====
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
