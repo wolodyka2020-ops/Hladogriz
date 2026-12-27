@@ -133,13 +133,17 @@
   body.overlay-mode .toolbar,
   body.overlay-mode h1,
   body.overlay-mode h2,
-  body.overlay-mode .tabs,
-  body.overlay-mode .drop-box { display: none; }
+  body.overlay-mode .tabs { display: none; }
   body.overlay-mode .timer-row { padding: 6px 10px; margin-bottom: 6px; gap: 8px; }
   body.overlay-mode .timer-name { font-size: 0.85rem; }
   body.overlay-mode .timer-time { font-size: 1.1rem; min-width: 80px; }
   body.overlay-mode button { padding: 4px 8px; font-size: 0.8rem; }
   body.overlay-mode .status-bar { font-size: 0.7rem; }
+  body.overlay-mode .players-table th, body.overlay-mode .players-table td { padding: 4px 6px; font-size: 0.8rem; }
+  body.overlay-mode .player-name-input { font-size: 0.8rem; padding: 2px 4px; }
+  body.overlay-mode .drop-box { padding: 8px; margin: 8px 0; }
+  body.overlay-mode .drop-box h3 { font-size: 0.85rem; }
+  body.overlay-mode .drop-select { padding: 3px 6px; font-size: 0.8rem; }
 </style>
 </head>
 <body>
@@ -654,14 +658,25 @@ function initAppAfterLogin() {
   loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => subscribe());
 }
 
+// ===== PiP с таймерами + дроп + таблица игроков =====
 async function openPiP() {
   try {
     if ('documentPictureInPicture' in window) {
-      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 560, height: 460 });
+      const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 760, height: 560 });
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
       pipWindow.document.body.innerHTML = `
         <div id="timer-list">Загрузка…</div>
+        <div class="drop-box">
+          <h3>Дроп делим на 3 человека</h3>
+          <div class="drop-row">
+            <select id="drop-p1" class="drop-select"></select>
+            <select id="drop-p2" class="drop-select"></select>
+            <select id="drop-p3" class="drop-select"></select>
+            <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
+          </div>
+        </div>
+        <div id="players-list">Загрузка…</div>
         <div class="status-bar"><span id="conn-status">Подключение…</span><span id="clock"></span></div>
       `;
       pipWindow.document.body.classList.add("overlay-mode");
@@ -669,7 +684,7 @@ async function openPiP() {
       return;
     }
     window.open(window.location.pathname + '?overlay=1', 'MobTimersOverlay',
-      'width=560,height=500,menubar=no,toolbar=no,location=no,status=no');
+      'width=760,height=600,menubar=no,toolbar=no,location=no,status=no');
   } catch (e) {
     console.error("Ошибка PiP:", e);
     alert("Не удалось открыть плавающее окно. Попробуйте Chrome или Edge последней версии.");
@@ -678,19 +693,25 @@ async function openPiP() {
 
 function startPiP(doc) {
   const supabasePiP = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-  let pTimers = [];
-  let pBuilt = false;
+  let pTimers = [], pPlayers = [];
+  let pTimersBuilt = false, pPlayersBuilt = false;
 
-  async function loadP() {
+  async function loadTimersP() {
     const { data } = await supabasePiP.from("timers").select("*").order("id");
-    pTimers = data || []; pBuilt = false;
-    buildP();
+    pTimers = data || []; pTimersBuilt = false;
+    buildTimersP();
   }
 
-  function buildP() {
+  async function loadPlayersP() {
+    const { data } = await supabasePiP.from("players").select("*").order("id");
+    pPlayers = data || []; pPlayersBuilt = false;
+    buildPlayersP();
+  }
+
+  function buildTimersP() {
     const container = doc.getElementById("timer-list");
     if (!container) return;
-    if (!pTimers.length) { container.innerHTML = "<p style='color:#888'>Нет таймеров</p>"; pBuilt = true; return; }
+    if (!pTimers.length) { container.innerHTML = "<p style='color:#888'>Нет таймеров</p>"; pTimersBuilt = true; return; }
     container.innerHTML = pTimers.map(t => {
       const remaining = getRemaining(t);
       let cls = "idle", text = formatTime(t.duration_sec);
@@ -709,7 +730,59 @@ function startPiP(doc) {
         </div>
       `;
     }).join("");
-    pBuilt = true;
+    pTimersBuilt = true;
+  }
+
+  function buildPlayersP() {
+    const container = doc.getElementById("players-list");
+    if (!container) return;
+    if (!pPlayers.length) {
+      container.innerHTML = "<p style='color:#888'>Нет игроков</p>";
+    } else {
+      container.innerHTML = `
+        <table class="players-table">
+          <thead><tr><th>Игрок</th><th>Простой ЛС</th><th>Хай ЛС</th><th>Топ ЛС</th></tr></thead>
+          <tbody>
+            ${pPlayers.map(p => `
+              <tr data-player-id="${p.id}">
+                <td class="name-cell">${escapeHtml(p.name)}</td>
+                <td><div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="simple_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.simple_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="simple_ls" data-id="${p.id}">+</button>
+                </div></td>
+                <td><div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="hard_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.hard_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="hard_ls" data-id="${p.id}">+</button>
+                </div></td>
+                <td><div class="ls-controls">
+                  <button class="btn-minus" data-ls-action="minus" data-ls-type="top_ls" data-id="${p.id}">−</button>
+                  <span class="ls-count">${p.top_ls}</span>
+                  <button class="btn-plus" data-ls-action="plus" data-ls-type="top_ls" data-id="${p.id}">+</button>
+                </div></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
+    updateDropSelectsP();
+    pPlayersBuilt = true;
+  }
+
+  function updateDropSelectsP() {
+    const sel1 = doc.getElementById("drop-p1");
+    const sel2 = doc.getElementById("drop-p2");
+    const sel3 = doc.getElementById("drop-p3");
+    if (!sel1 || !sel2 || !sel3) return;
+    const options = pPlayers.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+    [sel1, sel2, sel3].forEach((sel, i) => {
+      const prev = sel.value;
+      sel.innerHTML = pPlayers.length ? options : `<option value="">— нет игроков —</option>`;
+      if (pPlayers[i]) sel.value = String(pPlayers[i].id);
+      if (prev && pPlayers.some(p => String(p.id) === prev)) sel.value = prev;
+    });
   }
 
   async function logPiP(action, details) {
@@ -724,46 +797,77 @@ function startPiP(doc) {
 
   doc.body.addEventListener("click", async (e) => {
     const btn = e.target.closest("button"); if (!btn) return;
-    const id = Number(btn.dataset.id); if (!id) return;
-    const t = pTimers.find(x => x.id === id); if (!t) return;
 
-    if (btn.dataset.action === "start" || btn.dataset.action === "cycle") {
-      await supabasePiP.from("timers")
-        .update({ end_time: Date.now() + t.duration_sec * 1000, updated_at: new Date().toISOString() })
-        .eq("id", id);
-      logPiP(btn.dataset.action === "start" ? "Пуск таймера" : "Круг таймера", t.name);
-    } else if (btn.dataset.action === "reset") {
-      await supabasePiP.from("timers")
-        .update({ end_time: null, updated_at: new Date().toISOString() })
-        .eq("id", id);
-      logPiP("Сброс таймера", t.name);
+    if (btn.id === "drop-confirm-btn") {
+      const sel1 = doc.getElementById("drop-p1");
+      const sel2 = doc.getElementById("drop-p2");
+      const sel3 = doc.getElementById("drop-p3");
+      const ids = [sel1.value, sel2.value, sel3.value].filter(Boolean);
+      if (ids.length < 3) { alert("Нужно выбрать 3 игроков."); return; }
+      const names = ids.map(id => {
+        const p = pPlayers.find(x => String(x.id) === String(id));
+        return p ? p.name : "—";
+      });
+      await logPiP("Дроп делим на 3 человека", names.join(", "));
+      return;
+    }
+
+    const id = Number(btn.dataset.id); if (!id) return;
+
+    if (btn.dataset.action) {
+      const t = pTimers.find(x => x.id === id); if (!t) return;
+      if (btn.dataset.action === "start" || btn.dataset.action === "cycle") {
+        await supabasePiP.from("timers")
+          .update({ end_time: Date.now() + t.duration_sec * 1000, updated_at: new Date().toISOString() })
+          .eq("id", id);
+        logPiP(btn.dataset.action === "start" ? "Пуск таймера" : "Круг таймера", t.name);
+      } else if (btn.dataset.action === "reset") {
+        await supabasePiP.from("timers")
+          .update({ end_time: null, updated_at: new Date().toISOString() })
+          .eq("id", id);
+        logPiP("Сброс таймера", t.name);
+      }
+      return;
+    }
+
+    if (btn.dataset.lsAction) {
+      const p = pPlayers.find(x => x.id === id); if (!p) return;
+      const type = btn.dataset.lsType;
+      const delta = btn.dataset.lsAction === "plus" ? 1 : -1;
+      const newVal = Math.max(0, (p[type] || 0) + delta);
+      await supabasePiP.from("players")
+        .update({ [type]: newVal, updated_at: new Date().toISOString() }).eq("id", id);
+      const typeNames = { simple_ls: "Простой ЛС", hard_ls: "Хай ЛС", top_ls: "Топ ЛС" };
+      logPiP(`${delta > 0 ? "Добавил" : "Убрал"} ${typeNames[type] || type}`, `${p.name}: ${newVal}`);
     }
   });
 
   setInterval(() => {
-    if (!pBuilt) { buildP(); return; }
+    if (!pTimersBuilt) { buildTimersP(); }
     const container = doc.getElementById("timer-list");
-    if (!container) return;
-    pTimers.forEach(t => {
-      const row = container.querySelector(`.timer-row[data-id="${t.id}"]`);
-      if (!row) return;
-      const timeEl = row.querySelector(".timer-time"); if (!timeEl) return;
-      const remaining = getRemaining(t);
-      if (t.end_time) {
-        if (remaining <= 0) { timeEl.textContent = "ГОТОВ!"; timeEl.className = "timer-time ready"; }
-        else if (remaining <= 30) { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time warning"; }
-        else { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time running"; }
-      } else {
-        timeEl.textContent = formatTime(t.duration_sec);
-        timeEl.className = "timer-time idle";
-      }
-    });
+    if (container) {
+      pTimers.forEach(t => {
+        const row = container.querySelector(`.timer-row[data-id="${t.id}"]`);
+        if (!row) return;
+        const timeEl = row.querySelector(".timer-time"); if (!timeEl) return;
+        const remaining = getRemaining(t);
+        if (t.end_time) {
+          if (remaining <= 0) { timeEl.textContent = "ГОТОВ!"; timeEl.className = "timer-time ready"; }
+          else if (remaining <= 30) { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time warning"; }
+          else { timeEl.textContent = formatTime(remaining); timeEl.className = "timer-time running"; }
+        } else {
+          timeEl.textContent = formatTime(t.duration_sec);
+          timeEl.className = "timer-time idle";
+        }
+      });
+    }
     const clock = doc.getElementById("clock");
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
   supabasePiP.channel("pip-" + Math.random().toString(36).slice(2))
-    .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadP())
+    .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadTimersP())
+    .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => loadPlayersP())
     .subscribe((status) => {
       const el = doc.getElementById("conn-status");
       if (!el) return;
@@ -771,7 +875,7 @@ function startPiP(doc) {
       else { el.textContent = "🟡 Подключение…"; el.style.color = "#FF9800"; }
     });
 
-  loadP();
+  loadTimersP().then(() => loadPlayersP());
 }
 
 if (new URLSearchParams(window.location.search).get('overlay') === '1') {
