@@ -38,7 +38,7 @@
   .timer-time.running { color: #4CAF50; }
   .timer-time.ready { color: #FF5252; }
   .timer-time.idle { color: #888; }
-  .timer-time.warning { color: #FFC107; } /* жёлтый за 30 сек */
+  .timer-time.warning { color: #FFC107; }
   button {
     border: none; border-radius: 6px; padding: 8px 14px;
     font-size: 0.9rem; cursor: pointer; font-weight: 600;
@@ -88,37 +88,60 @@ function initApp(doc) {
   let channel = null;
   let built = false;
 
-  // Для звука и отслеживания "предупреждения"
   let audioCtx = null;
-  const warned = new Set(); // id таймеров, по которым уже был звук
+  const warned30 = new Set();
+  const warned120 = new Set();
 
-  function playBeep() {
+  function ensureAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  // Голосовая фраза "Погнали нахуй" через speechSynthesis
+  function playVoiceGo() {
     try {
-      if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      }
-      // Если браузер приостановил контекст, возобновляем
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
-      const now = audioCtx.currentTime;
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      // Отменяем предыдущие, если есть
+      synth.cancel();
+      const utter = new SpeechSynthesisUtterance("Погнали нахуй!");
+      utter.lang = "ru-RU";
+      utter.rate = 1.1;
+      utter.pitch = 1.0;
+      utter.volume = 1.0;
+      // Пытаемся выбрать русский голос, если доступен
+      const voices = synth.getVoices();
+      const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru"));
+      if (ruVoice) utter.voice = ruVoice;
+      synth.speak(utter);
+    } catch (e) {
+      console.error("Ошибка озвучки:", e);
+    }
+  }
 
-      // Двойной короткий сигнал
+  // Звук за 30 секунд — двойной синус
+  function playAlarm30sec() {
+    try {
+      const ctx = ensureAudio();
+      const now = ctx.currentTime;
       [0, 0.18].forEach((offset) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(880, now + offset);
         gain.gain.setValueAtTime(0.001, now + offset);
         gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(ctx.destination);
         osc.start(now + offset);
         osc.stop(now + offset + 0.16);
       });
     } catch (e) {
-      console.error("Звук не сработал:", e);
+      console.error("Звук 30 сек не сработал:", e);
     }
   }
 
@@ -194,17 +217,20 @@ function initApp(doc) {
       const remaining = getRemaining(t);
 
       if (t.end_time) {
-        // Звук за 30 секунд (один раз на запуск)
-        if (remaining <= 30 && remaining > 0) {
-          if (!warned.has(t.id)) {
-            warned.add(t.id);
-            playBeep();
+        if (remaining <= 120 && remaining > 30) {
+          if (!warned120.has(t.id)) {
+            warned120.add(t.id);
+            playVoiceGo();
           }
         }
-        // Если таймер сброшен или перезапущен — сбрасываем флаг предупреждения
-        if (remaining > 30) {
-          warned.delete(t.id);
+        if (remaining <= 30 && remaining > 0) {
+          if (!warned30.has(t.id)) {
+            warned30.add(t.id);
+            playAlarm30sec();
+          }
         }
+        if (remaining > 120) warned120.delete(t.id);
+        if (remaining > 30) warned30.delete(t.id);
 
         if (remaining <= 0) {
           timeEl.textContent = "ГОТОВ!";
@@ -217,7 +243,8 @@ function initApp(doc) {
           timeEl.className = "timer-time running";
         }
       } else {
-        warned.delete(t.id);
+        warned30.delete(t.id);
+        warned120.delete(t.id);
         timeEl.textContent = formatTime(t.duration_sec);
         timeEl.className = "timer-time idle";
       }
@@ -227,7 +254,8 @@ function initApp(doc) {
   async function startTimer(id) {
     const timer = timers.find(t => t.id === id);
     if (!timer) return;
-    warned.delete(id); // при новом запуске сбрасываем флаг
+    warned30.delete(id);
+    warned120.delete(id);
     const endTime = Date.now() + timer.duration_sec * 1000;
     await supabaseClient.from("timers")
       .update({ end_time: endTime, updated_at: new Date().toISOString() })
@@ -235,7 +263,8 @@ function initApp(doc) {
   }
 
   async function resetTimer(id) {
-    warned.delete(id);
+    warned30.delete(id);
+    warned120.delete(id);
     await supabaseClient.from("timers")
       .update({ end_time: null, updated_at: new Date().toISOString() })
       .eq("id", id);
