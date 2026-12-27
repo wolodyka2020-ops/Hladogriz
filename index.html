@@ -54,7 +54,6 @@
     display: flex; justify-content: space-between;
   }
 
-  /* Таблица игроков */
   .players-table {
     width: 100%;
     border-collapse: collapse;
@@ -292,7 +291,7 @@ function initApp(doc) {
           <tr>
             <th>Игрок</th>
             <th>Простой ЛС</th>
-            <th>ТК Хай ЛС</th>
+            <th>Хай ЛС</th>
             <th>Топ ЛС</th>
             <th></th>
           </tr>
@@ -485,12 +484,10 @@ function initApp(doc) {
       });
   }
 
-  // Делегирование кликов
   doc.body.addEventListener("click", (e) => {
     const btn = e.target.closest("button");
     if (!btn) return;
 
-    // Таймеры
     if (btn.dataset.action) {
       const id = Number(btn.dataset.id);
       if (btn.dataset.action === "start") startTimer(id);
@@ -499,7 +496,6 @@ function initApp(doc) {
       return;
     }
 
-    // ЛС +/-
     if (btn.dataset.lsAction) {
       const id = Number(btn.dataset.id);
       const type = btn.dataset.lsType;
@@ -508,20 +504,17 @@ function initApp(doc) {
       return;
     }
 
-    // Удалить игрока
     if (btn.dataset.removePlayer) {
       removePlayer(Number(btn.dataset.removePlayer));
       return;
     }
 
-    // Добавить игрока
     if (btn.id === "add-player-btn") {
       addPlayer();
       return;
     }
   });
 
-  // Переименование игрока
   doc.body.addEventListener("change", (e) => {
     const input = e.target.closest(".player-name-input");
     if (!input) return;
