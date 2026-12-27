@@ -30,7 +30,6 @@
   }
   .who-box label { font-size: 0.85rem; color: #aaa; }
 
-  /* Вкладки */
   .tabs {
     display: flex; gap: 6px; margin-bottom: 16px;
     border-bottom: 1px solid #333; padding-bottom: 8px;
@@ -166,27 +165,24 @@
 
 <div class="who-box">
   <label>Я:</label>
-  <input id="who-input" type="text" placeholder="Введи своё имя" value="">
+  <input id="who-input" type="text" placeholder="Введи свой ник" value="">
 </div>
 
 <div class="toolbar">
   <button id="pip-btn">📌 Поверх окон</button>
 </div>
 
-<!-- Вкладки -->
 <div class="tabs">
   <button class="tab-btn active" data-tab="timers">⏱ Таймеры</button>
   <button class="tab-btn" data-tab="players">👥 Игроки и ЛС</button>
   <button class="tab-btn" data-tab="history">📜 История</button>
 </div>
 
-<!-- Таймеры -->
 <div class="tab-content active" id="tab-timers">
   <h2>Таймеры респавна</h2>
   <div id="timer-list">Загрузка…</div>
 </div>
 
-<!-- Игроки -->
 <div class="tab-content" id="tab-players">
   <h2>Игроки и ЛС</h2>
   <div class="toolbar">
@@ -195,7 +191,6 @@
   <div id="players-list">Загрузка…</div>
 </div>
 
-<!-- История -->
 <div class="tab-content" id="tab-history">
   <h2>История действий</h2>
   <div id="history-list" class="history-list">Загрузка…</div>
@@ -223,19 +218,25 @@ function initApp(doc) {
   const warned30 = new Set();
   const warned120 = new Set();
 
-  // Имя текущего пользователя
+  // --- Работа с ником ---
   function getWho() {
     const input = doc.getElementById("who-input");
-    const val = input ? input.value.trim() : "";
-    if (val) {
-      try { localStorage.setItem("mob_who", val); } catch (e) {}
-      return val;
+    let val = input ? input.value.trim() : "";
+    if (!val) {
+      try {
+        const saved = localStorage.getItem("mob_who");
+        if (saved) val = saved;
+      } catch (e) {}
     }
-    try {
-      const saved = localStorage.getItem("mob_who");
-      if (saved) return saved;
-    } catch (e) {}
-    return "Неизвестно";
+    if (!val && !doc.body.classList.contains("overlay-mode")) {
+      val = prompt("Введи свой ник (для истории):", "") || "";
+      val = val.trim();
+      if (val) {
+        try { localStorage.setItem("mob_who", val); } catch (e) {}
+        if (input) input.value = val;
+      }
+    }
+    return val || "Без ника";
   }
 
   const whoInput = doc.getElementById("who-input");
@@ -244,12 +245,11 @@ function initApp(doc) {
       const saved = localStorage.getItem("mob_who");
       if (saved) whoInput.value = saved;
     } catch (e) {}
-    whoInput.addEventListener("change", () => {
+    whoInput.addEventListener("input", () => {
       try { localStorage.setItem("mob_who", whoInput.value.trim()); } catch (e) {}
     });
   }
 
-  // Переключение вкладок
   const tabButtons = doc.querySelectorAll(".tab-btn");
   const tabContents = doc.querySelectorAll(".tab-content");
   tabButtons.forEach(btn => {
