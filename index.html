@@ -33,13 +33,21 @@
 
   #main-app { display: none; }
 
-  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
   .toolbar button {
     background: #333; color: #eee; border: 1px solid #555;
     padding: 8px 14px; border-radius: 6px; cursor: pointer;
     font-size: 0.9rem; font-weight: 600;
   }
   .toolbar button:hover { background: #444; }
+
+  .vol-box {
+    display: flex; align-items: center; gap: 6px;
+    background: #2a2a2a; border: 1px solid #555;
+    border-radius: 6px; padding: 4px 10px; font-size: 0.85rem; color: #ccc;
+  }
+  .vol-box input[type="range"] { width: 110px; accent-color: #4CAF50; }
+  .vol-val { min-width: 36px; text-align: right; color: #4CAF50; font-weight: 600; }
 
   .tabs {
     display: flex; gap: 6px; margin-bottom: 16px;
@@ -129,17 +137,13 @@
   .history-who { color: #4CAF50; font-weight: 600; }
   .history-action { color: #ccc; }
 
-  .history-subtabs {
-    display: flex; gap: 6px; margin-bottom: 12px;
-  }
+  .history-subtabs { display: flex; gap: 6px; margin-bottom: 12px; }
   .history-subtab {
     background: #333; color: #aaa; border: 1px solid #444;
     padding: 6px 14px; border-radius: 6px; cursor: pointer;
     font-size: 0.85rem; font-weight: 600;
   }
-  .history-subtab.active {
-    background: #4CAF50; color: white; border-color: #4CAF50;
-  }
+  .history-subtab.active { background: #4CAF50; color: white; border-color: #4CAF50; }
   .history-pane { display: none; }
   .history-pane.active { display: block; }
 
@@ -187,6 +191,11 @@
   <div class="toolbar">
     <button id="pip-btn">📌 Поверх окон</button>
     <span style="color:#aaa; font-size:0.85rem; align-self:center">Я: <b id="my-nick-display"></b></span>
+
+    <div class="vol-box">
+      🔊 <input id="vol-slider" type="range" min="0" max="100" value="70">
+      <span id="vol-val" class="vol-val">70%</span>
+    </div>
   </div>
 
   <div class="tabs">
@@ -251,6 +260,27 @@ let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
 const MAX_DROP_SLOTS = 9;
+
+let soundVolume = 0.7;
+
+try {
+  const savedVol = parseFloat(localStorage.getItem("mob_volume"));
+  if (!isNaN(savedVol)) soundVolume = Math.min(1, Math.max(0, savedVol));
+} catch (e) {}
+
+function initVolumeControl() {
+  const slider = document.getElementById("vol-slider");
+  const valEl = document.getElementById("vol-val");
+  if (!slider || !valEl) return;
+  slider.value = Math.round(soundVolume * 100);
+  valEl.textContent = Math.round(soundVolume * 100) + "%";
+  slider.addEventListener("input", () => {
+    soundVolume = Math.max(0, Math.min(1, Number(slider.value) / 100));
+    valEl.textContent = Math.round(soundVolume * 100) + "%";
+    try { localStorage.setItem("mob_volume", String(soundVolume)); } catch (e) {}
+  });
+}
+initVolumeControl();
 
 function getDeviceId() {
   let id = localStorage.getItem("mob_device_id");
@@ -327,7 +357,8 @@ function playVoiceGo(spotName) {
     const synth = window.speechSynthesis; if (!synth) return;
     synth.cancel();
     const utter = new SpeechSynthesisUtterance(`${spotName} — погнали нахуй!`);
-    utter.lang = "ru-RU"; utter.rate = 1.05; utter.pitch = 1.0; utter.volume = 1.0;
+    utter.lang = "ru-RU"; utter.rate = 1.05; utter.pitch = 1.0;
+    utter.volume = soundVolume;
     const voices = synth.getVoices();
     const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru"));
     if (ruVoice) utter.voice = ruVoice;
@@ -345,7 +376,7 @@ function playAlarm30sec() {
       osc.type = "sine";
       osc.frequency.setValueAtTime(880, now + offset);
       gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.35, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.35 * soundVolume, now + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
       osc.connect(gain); gain.connect(ctx.destination);
       osc.start(now + offset); osc.stop(now + offset + 0.16);
