@@ -129,26 +129,32 @@
   .history-who { color: #4CAF50; font-weight: 600; }
   .history-action { color: #ccc; }
 
-  body.overlay-mode { padding: 6px; background: rgba(30, 30, 30, 0.95); }
+  body.overlay-mode {
+    padding: 4px;
+    background: rgba(30, 30, 30, 0.95);
+    overflow-y: auto;
+    max-height: 100vh;
+  }
   body.overlay-mode .toolbar,
   body.overlay-mode h1,
   body.overlay-mode h2,
   body.overlay-mode .tabs { display: none; }
-  body.overlay-mode .timer-row { padding: 3px 6px; margin-bottom: 4px; gap: 4px; border-left-width: 4px; }
-  body.overlay-mode .timer-name { font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  body.overlay-mode .timer-time { font-size: 0.85rem; min-width: 62px; }
-  body.overlay-mode button { padding: 2px 5px; font-size: 0.7rem; border-radius: 4px; }
-  body.overlay-mode .status-bar { font-size: 0.65rem; margin-top: 6px; }
-  body.overlay-mode .players-table th, body.overlay-mode .players-table td { padding: 2px 3px; font-size: 0.68rem; }
-  body.overlay-mode .player-name-input { font-size: 0.68rem; padding: 1px 3px; }
-  body.overlay-mode .ls-count { font-size: 0.68rem; min-width: 16px; }
+
+  body.overlay-mode .timer-row { padding: 2px 5px; margin-bottom: 3px; gap: 3px; border-left-width: 4px; }
+  body.overlay-mode .timer-name { font-size: 0.68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.overlay-mode .timer-time { font-size: 0.8rem; min-width: 58px; }
+  body.overlay-mode button { padding: 2px 4px; font-size: 0.65rem; border-radius: 4px; }
+  body.overlay-mode .status-bar { font-size: 0.6rem; margin-top: 4px; }
+  body.overlay-mode .players-table th, body.overlay-mode .players-table td { padding: 1px 2px; font-size: 0.64rem; }
+  body.overlay-mode .player-name-input { font-size: 0.64rem; padding: 1px 3px; }
+  body.overlay-mode .ls-count { font-size: 0.64rem; min-width: 14px; }
   body.overlay-mode .ls-controls { gap: 2px; }
-  body.overlay-mode .btn-plus, body.overlay-mode .btn-minus { padding: 1px 4px; font-size: 0.65rem; }
-  body.overlay-mode .drop-box { padding: 5px; margin: 5px 0; gap: 4px; }
-  body.overlay-mode .drop-box h3 { font-size: 0.7rem; }
-  body.overlay-mode .drop-row { gap: 4px; }
-  body.overlay-mode .drop-select { padding: 1px 4px; font-size: 0.68rem; }
-  body.overlay-mode .btn-drop { padding: 2px 6px; font-size: 0.7rem; }
+  body.overlay-mode .btn-plus, body.overlay-mode .btn-minus { padding: 1px 4px; font-size: 0.62rem; }
+  body.overlay-mode .drop-box { padding: 4px; margin: 4px 0; gap: 3px; }
+  body.overlay-mode .drop-box h3 { font-size: 0.68rem; }
+  body.overlay-mode .drop-row { gap: 3px; }
+  body.overlay-mode .drop-select { padding: 1px 3px; font-size: 0.64rem; }
+  body.overlay-mode .btn-drop { padding: 2px 6px; font-size: 0.68rem; }
 </style>
 </head>
 <body>
@@ -215,7 +221,6 @@ let built = false;
 let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
-
 const MAX_DROP_SLOTS = 9;
 
 function getDeviceId() {
@@ -599,16 +604,21 @@ function buildDropDetails(list) {
   ).join("; ");
 }
 
+// Берём СВЕЖИЕ данные из Supabase перед записью дропа
 async function logDrop() {
-  const count = Math.min(MAX_DROP_SLOTS, players.length);
+  const { data, error } = await supabaseClient.from("players").select("*").order("id");
+  if (error) { console.error("Ошибка загрузки игроков для дропа:", error); return; }
+
+  const freshPlayers = data || [];
   let chosen = [];
-  if (players.length <= MAX_DROP_SLOTS) {
-    chosen = players.slice();
+
+  if (freshPlayers.length <= MAX_DROP_SLOTS) {
+    chosen = freshPlayers.slice();
   } else {
     const sels = Array.from(document.querySelectorAll("#drop-row select.drop-select"));
     const ids = sels.map(s => s && s.value).filter(Boolean);
-    chosen = ids.map(id => players.find(p => String(p.id) === String(id))).filter(Boolean);
-    if (chosen.length !== MAX_DROP_SLOTS) chosen = players.slice(0, MAX_DROP_SLOTS);
+    chosen = ids.map(id => freshPlayers.find(p => String(p.id) === String(id))).filter(Boolean);
+    if (chosen.length !== MAX_DROP_SLOTS) chosen = freshPlayers.slice(0, MAX_DROP_SLOTS);
   }
 
   if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
@@ -840,14 +850,16 @@ function startPiP(doc) {
     const btn = e.target.closest("button"); if (!btn) return;
 
     if (btn.id === "drop-confirm-btn") {
+      const { data } = await supabasePiP.from("players").select("*").order("id");
+      const freshP = data || [];
       let chosen = [];
-      if (pPlayers.length <= MAX_DROP_SLOTS) {
-        chosen = pPlayers.slice();
+      if (freshP.length <= MAX_DROP_SLOTS) {
+        chosen = freshP.slice();
       } else {
         const sels = Array.from(doc.querySelectorAll("#drop-row select.drop-select"));
         const ids = sels.map(s => s && s.value).filter(Boolean);
-        chosen = ids.map(id => pPlayers.find(p => String(p.id) === String(id))).filter(Boolean);
-        if (chosen.length !== MAX_DROP_SLOTS) chosen = pPlayers.slice(0, MAX_DROP_SLOTS);
+        chosen = ids.map(id => freshP.find(p => String(p.id) === String(id))).filter(Boolean);
+        if (chosen.length !== MAX_DROP_SLOTS) chosen = freshP.slice(0, MAX_DROP_SLOTS);
       }
       if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
       await logPiP(`Дроп делим на ${getPlayersWord(chosen.length)}`, buildDropDetails(chosen));
