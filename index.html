@@ -184,13 +184,9 @@
       <button id="add-player-btn">+ Добавить игрока</button>
     </div>
     <div class="drop-box">
-      <h3>Дроп делим на 3 человека</h3>
-      <div class="drop-row">
-        <select id="drop-p1" class="drop-select"></select>
-        <select id="drop-p2" class="drop-select"></select>
-        <select id="drop-p3" class="drop-select"></select>
-        <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
-      </div>
+      <h3 id="drop-title">Дроп делим на 3 человека</h3>
+      <div class="drop-row" id="drop-row"></div>
+      <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
     </div>
     <div id="players-list">Загрузка…</div>
   </div>
@@ -219,6 +215,8 @@ let built = false;
 let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
+
+const MAX_DROP_SLOTS = 9;
 
 function getDeviceId() {
   let id = localStorage.getItem("mob_device_id");
@@ -357,6 +355,16 @@ function getRespClass(name) {
   return "";
 }
 
+function getPlayersWord(n) {
+  if (n === 2) return "2 человека";
+  if (n === 3) return "3 человека";
+  if (n === 4) return "4 человека";
+  if (n === 9) return "9 человек";
+  if (n % 10 === 1 && n % 100 !== 11) return `${n} человек`;
+  if ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100)) return `${n} человека`;
+  return `${n} человек`;
+}
+
 function buildTimers() {
   const container = document.getElementById("timer-list");
   if (!container) return;
@@ -422,21 +430,31 @@ function buildPlayers() {
       </table>
     `;
   }
-  updateDropSelects();
+  updateDropUI();
 }
 
-function updateDropSelects() {
-  const sel1 = document.getElementById("drop-p1");
-  const sel2 = document.getElementById("drop-p2");
-  const sel3 = document.getElementById("drop-p3");
-  if (!sel1 || !sel2 || !sel3) return;
-  const options = players.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
-  [sel1, sel2, sel3].forEach((sel, i) => {
-    const prev = sel.value;
+function updateDropUI() {
+  const row = document.getElementById("drop-row");
+  const title = document.getElementById("drop-title");
+  if (!row || !title) return;
+
+  const count = Math.min(MAX_DROP_SLOTS, Math.max(1, players.length || 3));
+  title.textContent = `Дроп делим на ${getPlayersWord(count)}`;
+
+  const existing = Array.from(row.querySelectorAll("select.drop-select"));
+  const prevValues = existing.map(s => s.value);
+
+  row.innerHTML = "";
+  for (let i = 0; i < count; i++) {
+    const sel = document.createElement("select");
+    sel.className = "drop-select";
+    sel.id = "drop-p" + (i + 1);
+    const options = players.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
     sel.innerHTML = players.length ? options : `<option value="">— нет игроков —</option>`;
     if (players[i]) sel.value = String(players[i].id);
-    if (prev && players.some(p => String(p.id) === prev)) sel.value = prev;
-  });
+    if (prevValues[i] && players.some(p => String(p.id) === prevValues[i])) sel.value = prevValues[i];
+    row.appendChild(sel);
+  }
 }
 
 function buildHistory() {
@@ -576,24 +594,25 @@ async function changeLS(id, type, delta) {
 }
 
 function buildDropDetails(list) {
-  return list.slice(0, 3).map(p =>
+  return list.map(p =>
     `${p.name} (Простой:${p.simple_ls || 0}, Хай:${p.hard_ls || 0}, Топ:${p.top_ls || 0})`
   ).join("; ");
 }
 
 async function logDrop() {
+  const count = Math.min(MAX_DROP_SLOTS, players.length);
   let chosen = [];
-  if (players.length <= 3) {
-    chosen = players;
+  if (players.length <= MAX_DROP_SLOTS) {
+    chosen = players.slice();
   } else {
-    const sels = [document.getElementById("drop-p1"), document.getElementById("drop-p2"), document.getElementById("drop-p3")];
+    const sels = Array.from(document.querySelectorAll("#drop-row select.drop-select"));
     const ids = sels.map(s => s && s.value).filter(Boolean);
     chosen = ids.map(id => players.find(p => String(p.id) === String(id))).filter(Boolean);
-    if (chosen.length < 3) chosen = players.slice(0, 3);
+    if (chosen.length !== MAX_DROP_SLOTS) chosen = players.slice(0, MAX_DROP_SLOTS);
   }
 
   if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
-  await logHistory("Дроп делим на 3 человека", buildDropDetails(chosen));
+  await logHistory(`Дроп делим на ${getPlayersWord(chosen.length)}`, buildDropDetails(chosen));
 }
 
 async function registerOnline() {
@@ -683,13 +702,9 @@ async function openPiP() {
       pipWindow.document.body.innerHTML = `
         <div id="timer-list">Загрузка…</div>
         <div class="drop-box">
-          <h3>Дроп делим на 3 человека</h3>
-          <div class="drop-row">
-            <select id="drop-p1" class="drop-select"></select>
-            <select id="drop-p2" class="drop-select"></select>
-            <select id="drop-p3" class="drop-select"></select>
-            <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
-          </div>
+          <h3 id="drop-title">Дроп делим на 3 человека</h3>
+          <div class="drop-row" id="drop-row"></div>
+          <button id="drop-confirm-btn" class="btn-drop">Записать дроп</button>
         </div>
         <div id="players-list">Загрузка…</div>
         <div class="status-bar"><span id="conn-status">Подключение…</span><span id="clock"></span></div>
@@ -721,7 +736,7 @@ function startPiP(doc) {
     const { data } = await supabasePiP.from("players").select("*").order("id");
     pPlayers = data || []; pPlayersBuilt = false;
     buildPlayersP();
-    updateDropSelectsP(); // <-- обновляем селекты сразу
+    updateDropUIP();
   }
 
   function buildTimersP() {
@@ -783,22 +798,32 @@ function startPiP(doc) {
         </table>
       `;
     }
-    updateDropSelectsP();
+    updateDropUIP();
     pPlayersBuilt = true;
   }
 
-  function updateDropSelectsP() {
-    const sel1 = doc.getElementById("drop-p1");
-    const sel2 = doc.getElementById("drop-p2");
-    const sel3 = doc.getElementById("drop-p3");
-    if (!sel1 || !sel2 || !sel3) return;
-    const options = pPlayers.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
-    [sel1, sel2, sel3].forEach((sel, i) => {
-      const prev = sel.value;
+  function updateDropUIP() {
+    const row = doc.getElementById("drop-row");
+    const title = doc.getElementById("drop-title");
+    if (!row || !title) return;
+
+    const count = Math.min(MAX_DROP_SLOTS, Math.max(1, pPlayers.length || 3));
+    title.textContent = `Дроп делим на ${getPlayersWord(count)}`;
+
+    const existing = Array.from(row.querySelectorAll("select.drop-select"));
+    const prevValues = existing.map(s => s.value);
+
+    row.innerHTML = "";
+    for (let i = 0; i < count; i++) {
+      const sel = doc.createElement("select");
+      sel.className = "drop-select";
+      sel.id = "drop-p" + (i + 1);
+      const options = pPlayers.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
       sel.innerHTML = pPlayers.length ? options : `<option value="">— нет игроков —</option>`;
       if (pPlayers[i]) sel.value = String(pPlayers[i].id);
-      if (prev && pPlayers.some(p => String(p.id) === prev)) sel.value = prev;
-    });
+      if (prevValues[i] && pPlayers.some(p => String(p.id) === prevValues[i])) sel.value = prevValues[i];
+      row.appendChild(sel);
+    }
   }
 
   async function logPiP(action, details) {
@@ -816,16 +841,16 @@ function startPiP(doc) {
 
     if (btn.id === "drop-confirm-btn") {
       let chosen = [];
-      if (pPlayers.length <= 3) {
-        chosen = pPlayers;
+      if (pPlayers.length <= MAX_DROP_SLOTS) {
+        chosen = pPlayers.slice();
       } else {
-        const sels = [doc.getElementById("drop-p1"), doc.getElementById("drop-p2"), doc.getElementById("drop-p3")];
+        const sels = Array.from(doc.querySelectorAll("#drop-row select.drop-select"));
         const ids = sels.map(s => s && s.value).filter(Boolean);
         chosen = ids.map(id => pPlayers.find(p => String(p.id) === String(id))).filter(Boolean);
-        if (chosen.length < 3) chosen = pPlayers.slice(0, 3);
+        if (chosen.length !== MAX_DROP_SLOTS) chosen = pPlayers.slice(0, MAX_DROP_SLOTS);
       }
       if (!chosen.length) { alert("Нет игроков для записи дропа."); return; }
-      await logPiP("Дроп делим на 3 человека", buildDropDetails(chosen));
+      await logPiP(`Дроп делим на ${getPlayersWord(chosen.length)}`, buildDropDetails(chosen));
       return;
     }
 
