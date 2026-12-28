@@ -129,6 +129,20 @@
   .history-who { color: #4CAF50; font-weight: 600; }
   .history-action { color: #ccc; }
 
+  .history-subtabs {
+    display: flex; gap: 6px; margin-bottom: 12px;
+  }
+  .history-subtab {
+    background: #333; color: #aaa; border: 1px solid #444;
+    padding: 6px 14px; border-radius: 6px; cursor: pointer;
+    font-size: 0.85rem; font-weight: 600;
+  }
+  .history-subtab.active {
+    background: #4CAF50; color: white; border-color: #4CAF50;
+  }
+  .history-pane { display: none; }
+  .history-pane.active { display: block; }
+
   body.overlay-mode {
     padding: 4px;
     background: rgba(30, 30, 30, 0.95);
@@ -198,8 +212,23 @@
   </div>
 
   <div class="tab-content" id="tab-history">
-    <h2>История действий</h2>
-    <div id="history-list" class="history-list">Загрузка…</div>
+    <h2>История</h2>
+
+    <div class="history-subtabs">
+      <button class="history-subtab active" data-htab="actions">⚡ Действия</button>
+      <button class="history-subtab" data-htab="drops">💰 Дропы</button>
+    </div>
+
+    <div class="history-pane active" id="history-pane-actions">
+      <div class="toolbar">
+        <button id="clear-history-btn">Очистить обычную историю</button>
+      </div>
+      <div id="history-list-actions" class="history-list">Загрузка…</div>
+    </div>
+
+    <div class="history-pane" id="history-pane-drops">
+      <div id="history-list-drops" class="history-list">Загрузка…</div>
+    </div>
   </div>
 
   <div class="status-bar">
@@ -462,11 +491,11 @@ function updateDropUI() {
   }
 }
 
-function buildHistory() {
-  const container = document.getElementById("history-list");
+function renderHistoryInto(containerId, list) {
+  const container = document.getElementById(containerId);
   if (!container) return;
-  if (!history.length) { container.innerHTML = "<p style='color:#888'>Пока нет действий.</p>"; return; }
-  container.innerHTML = history.map(h => {
+  if (!list.length) { container.innerHTML = "<p style='color:#888'>Пока пусто.</p>"; return; }
+  container.innerHTML = list.map(h => {
     const d = new Date(h.created_at);
     const timeStr = isNaN(d) ? "" : d.toLocaleTimeString("ru-RU");
     return `
@@ -477,6 +506,13 @@ function buildHistory() {
       </div>
     `;
   }).join("");
+}
+
+function buildHistory() {
+  const drops = history.filter(h => (h.action || "").startsWith("Дроп делим"));
+  const actions = history.filter(h => !(h.action || "").startsWith("Дроп делим"));
+  renderHistoryInto("history-list-drops", drops);
+  renderHistoryInto("history-list-actions", actions);
 }
 
 function updateTimes() {
@@ -555,9 +591,22 @@ async function loadPlayers() {
 
 async function loadHistory() {
   const { data, error } = await supabaseClient.from("history")
-    .select("*").order("created_at", { ascending: false }).limit(50);
-  if (error) { document.getElementById("history-list").innerHTML = "<p style='color:#f44336'>Ошибка Supabase (history).</p>"; return; }
-  history = data || []; buildHistory();
+    .select("*").order("created_at", { ascending: false }).limit(1000);
+  if (error) {
+    document.getElementById("history-list-actions").innerHTML = "<p style='color:#f44336'>Ошибка Supabase (history).</p>";
+    return;
+  }
+  history = data || [];
+  buildHistory();
+}
+
+async function clearRegularHistory() {
+  if (!confirm("Очистить обычную историю (кроме дропов)?")) return;
+  const { error } = await supabaseClient.from("history")
+    .delete()
+    .not("action", "like", "Дроп делим%");
+  if (error) { console.error("Ошибка очистки истории:", error); alert("Не удалось очистить."); }
+  else await loadHistory();
 }
 
 async function addPlayer() {
@@ -604,7 +653,6 @@ function buildDropDetails(list) {
   ).join("; ");
 }
 
-// Берём СВЕЖИЕ данные из Supabase перед записью дропа
 async function logDrop() {
   const { data, error } = await supabaseClient.from("players").select("*").order("id");
   if (error) { console.error("Ошибка загрузки игроков для дропа:", error); return; }
@@ -663,6 +711,18 @@ function initAppAfterLogin() {
     });
   });
 
+  const subButtons = document.querySelectorAll(".history-subtab");
+  const subPanes = document.querySelectorAll(".history-pane");
+  subButtons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      subButtons.forEach(b => b.classList.remove("active"));
+      subPanes.forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      const pane = document.getElementById("history-pane-" + btn.dataset.htab);
+      if (pane) pane.classList.add("active");
+    });
+  });
+
   document.body.addEventListener("click", (e) => {
     const btn = e.target.closest("button"); if (!btn) return;
 
@@ -684,6 +744,7 @@ function initAppAfterLogin() {
     if (btn.id === "add-player-btn") { addPlayer(); return; }
     if (btn.id === "drop-confirm-btn") { logDrop(); return; }
     if (btn.id === "pip-btn") { openPiP(); return; }
+    if (btn.id === "clear-history-btn") { clearRegularHistory(); return; }
   });
 
   document.body.addEventListener("change", (e) => {
