@@ -147,6 +147,17 @@
   .history-pane { display: none; }
   .history-pane.active { display: block; }
 
+  /* Уведомление о новом игроке */
+  .join-notify {
+    background: #2a3d2a; border: 1px solid #4CAF50; border-radius: 8px;
+    padding: 10px 14px; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 0.9rem;
+  }
+  .join-notify button { padding: 4px 10px; font-size: 0.85rem; }
+  .btn-yes { background: #4CAF50; color: white; }
+  .btn-no { background: #777; color: white; }
+
   body.overlay-mode {
     padding: 4px;
     background: rgba(30, 30, 30, 0.95);
@@ -173,6 +184,7 @@
   body.overlay-mode .drop-row { gap: 3px; }
   body.overlay-mode .drop-select { padding: 1px 3px; font-size: 0.64rem; }
   body.overlay-mode .btn-drop { padding: 2px 6px; font-size: 0.68rem; }
+  body.overlay-mode .join-notify { font-size: 0.68rem; padding: 4px 6px; }
 </style>
 </head>
 <body>
@@ -205,6 +217,8 @@
   </div>
 
   <div class="tab-content active" id="tab-timers">
+    <div id="join-notify-area"></div>
+
     <h2>Таймеры респавна</h2>
     <div id="timer-list">Загрузка…</div>
 
@@ -260,24 +274,24 @@ let audioCtx = null;
 const warned30 = new Set();
 const warned120 = new Set();
 const MAX_DROP_SLOTS = 9;
-
-let soundVolume = 0.7;
+let volume = 0.7;
+const pendingJoins = new Set(); // ники, по которым уже показано уведомление
 
 try {
   const savedVol = parseFloat(localStorage.getItem("mob_volume"));
-  if (!isNaN(savedVol)) soundVolume = Math.min(1, Math.max(0, savedVol));
+  if (!isNaN(savedVol)) volume = Math.min(1, Math.max(0, savedVol));
 } catch (e) {}
 
 function initVolumeControl() {
   const slider = document.getElementById("vol-slider");
   const valEl = document.getElementById("vol-val");
   if (!slider || !valEl) return;
-  slider.value = Math.round(soundVolume * 100);
-  valEl.textContent = Math.round(soundVolume * 100) + "%";
+  slider.value = Math.round(volume * 100);
+  valEl.textContent = Math.round(volume * 100) + "%";
   slider.addEventListener("input", () => {
-    soundVolume = Math.max(0, Math.min(1, Number(slider.value) / 100));
-    valEl.textContent = Math.round(soundVolume * 100) + "%";
-    try { localStorage.setItem("mob_volume", String(soundVolume)); } catch (e) {}
+    volume = Math.max(0, Math.min(1, Number(slider.value) / 100));
+    valEl.textContent = Math.round(volume * 100) + "%";
+    try { localStorage.setItem("mob_volume", String(volume)); } catch (e) {}
   });
 }
 initVolumeControl();
@@ -358,7 +372,7 @@ function playVoiceGo(spotName) {
     synth.cancel();
     const utter = new SpeechSynthesisUtterance(`${spotName} — погнали нахуй!`);
     utter.lang = "ru-RU"; utter.rate = 1.05; utter.pitch = 1.0;
-    utter.volume = soundVolume;
+    utter.volume = volume;
     const voices = synth.getVoices();
     const ruVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ru"));
     if (ruVoice) utter.voice = ruVoice;
@@ -376,7 +390,7 @@ function playAlarm30sec() {
       osc.type = "sine";
       osc.frequency.setValueAtTime(880, now + offset);
       gain.gain.setValueAtTime(0.001, now + offset);
-      gain.gain.exponentialRampToValueAtTime(0.35 * soundVolume, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.35 * volume, now + offset + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
       osc.connect(gain); gain.connect(ctx.destination);
       osc.start(now + offset); osc.stop(now + offset + 0.16);
@@ -640,14 +654,15 @@ async function clearRegularHistory() {
   else await loadHistory();
 }
 
-async function addPlayer() {
+async function addPlayer(nameOverride) {
+  const playerName = nameOverride || "Новый игрок";
   const { data, error } = await supabaseClient.from("players").insert({
-    name: "Новый игрок", simple_ls: 0, hard_ls: 0, top_ls: 0
+    name: playerName, simple_ls: 0, hard_ls: 0, top_ls: 0
   }).select();
 
   if (error) { console.error("Ошибка добавления игрока:", error); return; }
 
-  const newName = (data && data[0] && data[0].name) ? data[0].name : "Новый игрок";
+  const newName = (data && data[0] && data[0].name) ? data[0].name : playerName;
   await logHistory("Добавился новый игрок", newName);
   await loadPlayers();
   await loadHistory();
@@ -716,11 +731,73 @@ async function registerOnline() {
   } catch (e) { console.error("online upsert:", e); }
 }
 
+// Убираем из таблицы players тех, кто больше не онлайн (last_seen > 2 мин)
+async function syncPlayersWithOnline() {
+  const twoMinAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data: onlineData } = await supabaseClient
+    .from("online")
+    .select("nick")
+    .gte("last_seen", twoMinAgo);
+  const onlineNicks = new Set((onlineData || []).map(x => (x.nick || "").toLowerCase()));
+
+  const toRemove = players.filter(p => !onlineNicks.has((p.name || "").toLowerCase()));
+  for (const p of toRemove) {
+    await supabaseClient.from("players").delete().eq("id", p.id);
+  }
+  if (toRemove.length) {
+    await loadPlayers();
+  }
+}
+
+// Показ уведомления «Добавить игрока?»
+function showJoinNotify(nick) {
+  const area = document.getElementById("join-notify-area");
+  if (!area) return;
+  if (pendingJoins.has(nick)) return;
+  if (players.some(p => (p.name || "").toLowerCase() === nick.toLowerCase())) return;
+  pendingJoins.add(nick);
+
+  const div = document.createElement("div");
+  div.className = "join-notify";
+  div.innerHTML = `
+    <span>➕ <b>${escapeHtml(nick)}</b> зашёл в игру. Добавить в список?</span>
+    <button class="btn-yes">Да</button>
+    <button class="btn-no">Нет</button>
+  `;
+  div.querySelector(".btn-yes").addEventListener("click", async () => {
+    await addPlayer(nick);
+    div.remove();
+  });
+  div.querySelector(".btn-no").addEventListener("click", () => {
+    div.remove();
+  });
+  area.appendChild(div);
+}
+
+// Проверяем онлайн и показываем уведомления о новых игроках
+async function checkOnlineJoins() {
+  const twoMinAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  const { data } = await supabaseClient
+    .from("online")
+    .select("nick")
+    .gte("last_seen", twoMinAgo);
+  const nicks = (data || []).map(x => x.nick).filter(Boolean);
+  for (const n of nicks) {
+    if (!players.some(p => (p.name || "").toLowerCase() === n.toLowerCase())) {
+      showJoinNotify(n);
+    }
+  }
+}
+
 function subscribe() {
   channel = supabaseClient.channel("all-changes-" + Math.random().toString(36).slice(2))
     .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadTimers())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => loadPlayers())
     .on("postgres_changes", { event: "*", schema: "public", table: "history" }, () => loadHistory())
+    .on("postgres_changes", { event: "*", schema: "public", table: "online" }, () => {
+      syncPlayersWithOnline();
+      checkOnlineJoins();
+    })
     .subscribe((status) => {
       const el = document.getElementById("conn-status");
       if (!el) return;
@@ -792,7 +869,12 @@ function initAppAfterLogin() {
     if (clock) clock.textContent = new Date().toLocaleTimeString("ru-RU");
   }, 500);
 
-  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => subscribe());
+  loadTimers().then(() => loadPlayers()).then(() => loadHistory()).then(() => {
+    subscribe();
+    syncPlayersWithOnline();
+    checkOnlineJoins();
+    setInterval(checkOnlineJoins, 15000);
+  });
 }
 
 async function openPiP() {
@@ -802,6 +884,7 @@ async function openPiP() {
       const styles = document.querySelector('style');
       if (styles) pipWindow.document.head.appendChild(styles.cloneNode(true));
       pipWindow.document.body.innerHTML = `
+        <div id="join-notify-area"></div>
         <div id="timer-list">Загрузка…</div>
         <div class="drop-box">
           <h3 id="drop-title">Дроп делим на 3 человека</h3>
@@ -938,6 +1021,41 @@ function startPiP(doc) {
     } catch (e) { console.error("Ошибка истории PiP:", e); }
   }
 
+  function showJoinNotifyP(nick) {
+    const area = doc.getElementById("join-notify-area");
+    if (!area) return;
+    if (pendingJoins.has(nick)) return;
+    if (pPlayers.some(p => (p.name || "").toLowerCase() === nick.toLowerCase())) return;
+    pendingJoins.add(nick);
+
+    const div = doc.createElement("div");
+    div.className = "join-notify";
+    div.innerHTML = `
+      <span>➕ <b>${escapeHtml(nick)}</b> зашёл. Добавить?</span>
+      <button class="btn-yes">Да</button>
+      <button class="btn-no">Нет</button>
+    `;
+    div.querySelector(".btn-yes").addEventListener("click", async () => {
+      await supabasePiP.from("players").insert({ name: nick, simple_ls: 0, hard_ls: 0, top_ls: 0 });
+      await logPiP("Добавился новый игрок", nick);
+      await loadPlayersP();
+      div.remove();
+    });
+    div.querySelector(".btn-no").addEventListener("click", () => { div.remove(); });
+    area.appendChild(div);
+  }
+
+  async function checkOnlineJoinsP() {
+    const twoMinAgo = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const { data } = await supabasePiP.from("online").select("nick").gte("last_seen", twoMinAgo);
+    const nicks = (data || []).map(x => x.nick).filter(Boolean);
+    for (const n of nicks) {
+      if (!pPlayers.some(p => (p.name || "").toLowerCase() === n.toLowerCase())) {
+        showJoinNotifyP(n);
+      }
+    }
+  }
+
   doc.body.addEventListener("click", async (e) => {
     const btn = e.target.closest("button"); if (!btn) return;
 
@@ -1014,6 +1132,9 @@ function startPiP(doc) {
   supabasePiP.channel("pip-" + Math.random().toString(36).slice(2))
     .on("postgres_changes", { event: "*", schema: "public", table: "timers" }, () => loadTimersP())
     .on("postgres_changes", { event: "*", schema: "public", table: "players" }, () => loadPlayersP())
+    .on("postgres_changes", { event: "*", schema: "public", table: "online" }, () => {
+      checkOnlineJoinsP();
+    })
     .subscribe((status) => {
       const el = doc.getElementById("conn-status");
       if (!el) return;
@@ -1021,7 +1142,10 @@ function startPiP(doc) {
       else { el.textContent = "🟡 Подключение…"; el.style.color = "#FF9800"; }
     });
 
-  loadTimersP().then(() => loadPlayersP());
+  loadTimersP().then(() => loadPlayersP()).then(() => {
+    checkOnlineJoinsP();
+    setInterval(checkOnlineJoinsP, 15000);
+  });
 }
 
 if (new URLSearchParams(window.location.search).get('overlay') === '1') {
